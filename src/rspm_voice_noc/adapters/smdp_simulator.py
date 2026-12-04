@@ -1,0 +1,234 @@
+"""Stateful SQLite-backed GSMA SGP.22 (ES2+/ES9+) and SGP.32 (eIM) simulator."""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from rspm_voice_noc.domain.models import EsLogEntry, SgpMode
+
+
+class SimulatorSmdpAdapter:
+    """Simulates SM-DP+ transaction logs and ES2+ release orders without a live core."""
+
+    def __init__(self, db_path: Path | str) -> None:
+        self._db_path = str(db_path)
+        if self._db_path != ":memory:":
+            Path(self._db_path).parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(self._db_path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._init_schema()
+        self._seed_if_empty()
+
+    def _init_schema(self) -> None:
+        with self._lock:
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS es_transaction_logs (
+                    log_id TEXT PRIMARY KEY,
+                    timestamp_utc TEXT NOT NULL,
+                    interface TEXT NOT NULL,
+                    sgp_mode TEXT NOT NULL,
+                    circle TEXT NOT NULL,
+                    vendor TEXT NOT NULL,
+                    euicc_os_version TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    error_code TEXT,
+                    error_detail TEXT NOT NULL,
+                    subscriber_ref TEXT NOT NULL,
+                    template_id TEXT NOT NULL
+                )
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS es2_release_orders (
+                    order_id TEXT PRIMARY KEY,
+                    staging_id TEXT NOT NULL,
+                    target_template_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at_utc TEXT NOT NULL
+                )
+                """
+            )
+            self._conn.commit()
+
+    def _seed_if_empty(self) -> None:
+        with self._lock:
+            count_row = self._conn.execute(
+                "SELECT COUNT(*) AS cnt FROM es_transaction_logs"
+            ).fetchone()
+            if count_row is not None and int(count_row["cnt"]) > 0:
+                return
+
+            now = datetime.now(UTC)
+            # Raw logs intentionally contain synthetic Indian PII/keys to verify RedactionGateway.
+            seed_rows = [
+                (
+                    "es9_mh_001",
+                    (now - timedelta(minutes=18)).isoformat(),
+                    "ES9+",
+                    SgpMode.SGP32_IOT.value,
+                    "Maharashtra",
+                    "Vendor X",
+                    "v4.2-IoT",
+                    "FAILED",
+                    "8.1.1",
+                    (
+                        "ASN.1 DER ECC curve mismatch: eUICC OS v4.2-IoT requires "
+                        "brainpoolP256r1, staged template uses secp256r1 "
+                        "(IMSI=404451234567890 Ki=00112233445566778899aabbccddeeff)"
+                    ),
+                    "MSISDN +919820112233 / ICCID 899100012345678901",
+                    "MH_IOT_V2",
+                ),
+                (
+                    "es9_mh_002",
+                    (now - timedelta(minutes=12)).isoformat(),
+                    "ES9+",
+                    SgpMode.SGP32_IOT.value,
+                    "Maharashtra",
+                    "Vendor X",
+                    "v4.2-IoT",
+                    "FAILED",
+                    "8.1.1",
+                    (
+                        "GetBoundProfilePackage rejected: secp256r1 unsupported on "
+                        "Vendor X eUICC; switch curve to brainpoolP256r1 "
+                        "(EID=89049032001001234500000000000001)"
+                    ),
+                    "IMSI 404459876543210",
+                    "MH_IOT_V2",
+                ),
+                (
+                    "eim_mh_003",
+                    (now - timedelta(minutes=7)).isoformat(),
+                    "eIM/IPA",
+                    SgpMode.SGP32_IOT.value,
+                    "Maharashtra",
+                    "Thales",
+                    "v5.0-LPWA",
+                    "SUCCESS",
+                    None,
+                    "Bound profile package delivered over mTLS CI root",
+                    "IMSI 404450000011122",
+                    "MH_THALES_5G",
+                ),
+                (
+                    "es9_ka_004",
+                    (now - timedelta(minutes=25)).isoformat(),
+                    "ES9+",
+                    SgpMode.SGP22_CONSUMER.value,
+                    "Karnataka",
+                    "G+D",
+                    "v6.1-Consumer",
+                    "SUCCESS",
+                    None,
+                    "Consumer 5G SA profile installed cleanly via LPA",
+                    "MSISDN +919845098765",
+                    "KA_5G_SA_V3",
+                ),
+            ]
+            self._conn.executemany(
+                """
+                INSERT INTO es_transaction_logs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                seed_rows,
+            )
+            self._conn.commit()
+
+    def add_log(self, entry: EsLogEntry) -> None:
+        """Insert a transaction log entry (useful for integration tests)."""
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO es_transaction_logs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    entry.log_id,
+                    entry.timestamp_utc.isoformat(),
+                    entry.interface,
+                    entry.sgp_mode.value,
+                    entry.circle,
+                    entry.vendor,
+                    entry.euicc_os_version,
+                    entry.status,
+                    entry.error_code,
+                    entry.error_detail,
+                    entry.subscriber_ref,
+                    entry.template_id,
+                ),
+            )
+            self._conn.commit()
+
+    def query_logs(
+        self,
+        circle: str | None = None,
+        vendor: str | None = None,
+        status: str | None = None,
+        limit: int = 20,
+    ) -> list[EsLogEntry]:
+        """Query ES2+/ES9+/eIM logs with optional case-insensitive filters."""
+        clauses: list[str] = []
+        params: list[str | int] = []
+        if circle:
+            clauses.append("LOWER(circle) = LOWER(?)")
+            params.append(circle.strip())
+        if vendor:
+            clauses.append("LOWER(vendor) = LOWER(?)")
+            params.append(vendor.strip())
+        if status:
+            clauses.append("LOWER(status) = LOWER(?)")
+            params.append(status.strip())
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = (
+            f"SELECT * FROM es_transaction_logs {where_sql} "  # noqa: S608
+            "ORDER BY timestamp_utc DESC LIMIT ?"
+        )
+        params.append(limit)
+
+        with self._lock:
+            rows = self._conn.execute(sql, params).fetchall()
+
+        return [
+            EsLogEntry(
+                log_id=str(r["log_id"]),
+                timestamp_utc=datetime.fromisoformat(str(r["timestamp_utc"])),
+                interface=str(r["interface"]),
+                sgp_mode=SgpMode(str(r["sgp_mode"])),
+                circle=str(r["circle"]),
+                vendor=str(r["vendor"]),
+                euicc_os_version=str(r["euicc_os_version"]),
+                status=str(r["status"]),
+                error_code=str(r["error_code"]) if r["error_code"] is not None else None,
+                error_detail=str(r["error_detail"]),
+                subscriber_ref=str(r["subscriber_ref"]),
+                template_id=str(r["template_id"]),
+            )
+            for r in rows
+        ]
+
+    def release_profile_order(self, staging_id: str, target_template_id: str) -> str:
+        """Record a simulated ES2+ ReleaseProfile order and return its order ID."""
+        order_id = f"ES2_REL_{uuid.uuid4().hex[:10].upper()}"
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO es2_release_orders VALUES (?, ?, ?, ?, ?)",
+                (
+                    order_id,
+                    staging_id,
+                    target_template_id,
+                    "RELEASED",
+                    datetime.now(UTC).isoformat(),
+                ),
+            )
+            self._conn.commit()
+        return order_id
+
+    def close(self) -> None:
+        """Close underlying SQLite connection."""
+        with self._lock:
+            self._conn.close()

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RSPM Voice NOC Co-Pilot — Team Dynamic Creators</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot" id="wsDot"></span>
+      <div>
+        <h1>RSPM Voice NOC Co-Pilot</h1>
+        <p class="sub">GSMA SGP.22/32 + TCA v3.3 • Gemini 3.8 Live • Team Dynamic Creators</p>
+      </div>
+    </div>
+    <div class="badges">
+      <span class="pill pill-india" id="regionBadge">asia-south1 • Zero-PII</span>
+      <span class="pill pill-latency" id="latencyBadge">Latency: -- ms</span>
+      <span class="pill pill-audit" id="auditBadge">CERT-In Chain: Checking...</span>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- Left Pane: Gemini Live Voice Co-Pilot -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>1. Gemini Live Voice Co-Pilot</h2>
+        <span class="tag tag-blue">16/24kHz PCM WSS</span>
+      </div>
+      <div class="controls">
+        <button id="btnStartMic" class="btn btn-primary">Start Live Mic</button>
+        <button id="btnStopMic" class="btn btn-secondary" disabled>Stop Mic</button>
+        <button id="btnDemoFlow" class="btn btn-outline">Simulate 4-Turn Demo</button>
+      </div>
+      <form id="textForm" class="text-form">
+        <input
+          id="textInput"
+          type="text"
+          placeholder='Speak or type Hinglish/Kanglish, e.g. "Maharashtra SGP.32 logs check maadi"'
+        />
+        <button type="submit" class="btn btn-primary">Send</button>
+      </form>
+      <div id="transcriptLog" class="scroll-box"></div>
+    </section>
+
+    <!-- Center Pane: Live Tool Execution Trace & Scrubbed Logs -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>2. Agentic Tool Trace &amp; Scrubbed Logs</h2>
+        <span class="tag tag-green">DPDP Zero-PII</span>
+      </div>
+      <div id="certSummary" class="cert-banner">Loading HSM/PKCS#12 cert status...</div>
+      <div id="toolTraceLog" class="scroll-box"></div>
+    </section>
+
+    <!-- Right Pane: TCA Sandbox Diff & Tier-3 Cryptographic HITL Gate -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>3. TCA Sandbox &amp; Tier-3 HITL Gate</h2>
+        <span class="tag tag-red" id="gateStatusTag">LOCKED</span>
+      </div>
+      <div id="stagedCard" class="staged-empty">
+        No TCA profile diff staged yet. Ask the agent to diagnose logs and clone/stage a template, or run the 4-Turn Demo.
+      </div>
+      <div id="mfaBox" class="mfa-box hidden">
+        <h3>Hard Out-of-Band L2 MFA Approval</h3>
+        <p class="mfa-warn">Voice execution of HSM (PKCS#11) signing is strictly blocked. Confirm staged diff SHA-256 and enter L2 MFA PIN:</p>
+        <div class="mfa-row">
+          <input id="mfaPinInput" type="password" placeholder="L2 MFA PIN (demo: 258096)" maxlength="16" />
+          <button id="btnApproveMfa" class="btn btn-danger">Approve &amp; Sign HSM</button>
+        </div>
+        <div id="releaseResult" class="release-box hidden"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
