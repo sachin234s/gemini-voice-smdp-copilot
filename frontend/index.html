@@ -9,10 +9,10 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="dot" id="wsDot"></span>
+      <span class="dot" id="wsDot" title="Voice WebSocket Status"></span>
       <div>
         <h1>RSPM Voice NOC Co-Pilot</h1>
-        <p class="sub">GSMA SGP.22/32 + TCA v3.3 • Gemini 3.8 Live • Team Dynamic Creators</p>
+        <p class="sub">GSMA SGP.22/32 &amp; TCA v3.3 • Gemini 3.8 Live • Team Dynamic Creators</p>
       </div>
     </div>
     <div class="badges">
@@ -24,10 +24,10 @@
 
   <main class="grid">
     <!-- Left Pane: Gemini Live Voice Co-Pilot -->
-    <section class="panel">
+    <section class="panel panel-voice">
       <div class="panel-head">
         <h2>1. Gemini Live Voice Co-Pilot</h2>
-        <span class="tag tag-blue">16/24kHz PCM WSS</span>
+        <span class="tag tag-warm">16/24kHz PCM WSS</span>
       </div>
       <div class="controls">
         <button id="btnStartMic" class="btn btn-primary">Start Live Mic</button>
@@ -46,17 +46,17 @@
     </section>
 
     <!-- Center Pane: Live Tool Execution Trace & Scrubbed Logs -->
-    <section class="panel">
+    <section class="panel panel-trace">
       <div class="panel-head">
         <h2>2. Agentic Tool Trace &amp; Scrubbed Logs</h2>
-        <span class="tag tag-green">DPDP Zero-PII</span>
+        <span class="tag tag-sage">DPDP Zero-PII</span>
       </div>
       <div id="certSummary" class="cert-banner">Loading HSM/PKCS#12 cert status...</div>
       <div id="toolTraceLog" class="scroll-box"></div>
     </section>
 
     <!-- Right Pane: TCA Sandbox Diff & Tier-3 Cryptographic HITL Gate -->
-    <section class="panel">
+    <section class="panel panel-hitl">
       <div class="panel-head">
         <h2>3. TCA Sandbox &amp; Tier-3 HITL Gate</h2>
         <span class="tag tag-red" id="gateStatusTag">LOCKED</span>

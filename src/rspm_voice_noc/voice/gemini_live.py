@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
+import websockets.exceptions
 from google import genai
 from google.genai import types
 
@@ -27,7 +28,10 @@ class GeminiLiveSessionAdapter:
         model: str = "gemini-3.8-live",
     ) -> AsyncIterator[GeminiLiveSessionAdapter]:
         """Open a bidirectional Gemini Live session using GEMINI_API_KEY."""
-        client = genai.Client(api_key=api_key)
+        client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(api_version="v1beta"),
+        )
         config = types.LiveConnectConfig(
             response_modalities=[types.Modality.AUDIO],
             input_audio_transcription=types.AudioTranscriptionConfig(),
@@ -68,45 +72,53 @@ class GeminiLiveSessionAdapter:
         )
 
     async def receive_events(self) -> AsyncIterator[dict[str, Any]]:
-        """Yield normalized events from all parts of each server event."""
-        async for msg in self._session.receive():
-            content = getattr(msg, "server_content", None)
-            if content is not None:
-                if getattr(content, "interrupted", False) is True:
-                    yield {"type": "barge_in"}
+        """Yield normalized events across all turns until the Live session closes."""
+        try:
+            while True:
+                got_msg = False
+                async for msg in self._session.receive():
+                    got_msg = True
+                    content = getattr(msg, "server_content", None)
+                    if content is not None:
+                        if getattr(content, "interrupted", False) is True:
+                            yield {"type": "barge_in"}
 
-                model_turn = getattr(content, "model_turn", None)
-                if model_turn and getattr(model_turn, "parts", None):
-                    for part in model_turn.parts:
-                        inline_data = getattr(part, "inline_data", None)
-                        if inline_data and getattr(inline_data, "data", None):
-                            raw = inline_data.data
-                            b64 = (
-                                base64.b64encode(raw).decode("ascii")
-                                if isinstance(raw, (bytes, bytearray))
-                                else str(raw)
-                            )
-                            yield {"type": "audio", "data_b64": b64}
+                        model_turn = getattr(content, "model_turn", None)
+                        if model_turn and getattr(model_turn, "parts", None):
+                            for part in model_turn.parts:
+                                inline_data = getattr(part, "inline_data", None)
+                                if inline_data and getattr(inline_data, "data", None):
+                                    raw = inline_data.data
+                                    b64 = (
+                                        base64.b64encode(raw).decode("ascii")
+                                        if isinstance(raw, (bytes, bytearray))
+                                        else str(raw)
+                                    )
+                                    yield {"type": "audio", "data_b64": b64}
 
-                in_tr = getattr(content, "input_transcription", None)
-                if in_tr and getattr(in_tr, "text", None):
-                    yield {"type": "input_transcript", "text": in_tr.text}
+                        in_tr = getattr(content, "input_transcription", None)
+                        if in_tr and getattr(in_tr, "text", None):
+                            yield {"type": "input_transcript", "text": in_tr.text}
 
-                out_tr = getattr(content, "output_transcription", None)
-                if out_tr and getattr(out_tr, "text", None):
-                    yield {"type": "output_transcript", "text": out_tr.text}
+                        out_tr = getattr(content, "output_transcription", None)
+                        if out_tr and getattr(out_tr, "text", None):
+                            yield {"type": "output_transcript", "text": out_tr.text}
 
-                if getattr(content, "turn_complete", False) is True:
-                    yield {"type": "turn_complete"}
+                        if getattr(content, "turn_complete", False) is True:
+                            yield {"type": "turn_complete"}
 
-            tool_call = getattr(msg, "tool_call", None)
-            if tool_call and getattr(tool_call, "function_calls", None):
-                calls = [
-                    {
-                        "id": str(getattr(c, "id", "")),
-                        "name": str(getattr(c, "name", "")),
-                        "args": dict(getattr(c, "args", {}) or {}),
-                    }
-                    for c in tool_call.function_calls
-                ]
-                yield {"type": "tool_call", "calls": calls}
+                    tool_call = getattr(msg, "tool_call", None)
+                    if tool_call and getattr(tool_call, "function_calls", None):
+                        calls = [
+                            {
+                                "id": str(getattr(c, "id", "")),
+                                "name": str(getattr(c, "name", "")),
+                                "args": dict(getattr(c, "args", {}) or {}),
+                            }
+                            for c in tool_call.function_calls
+                        ]
+                        yield {"type": "tool_call", "calls": calls}
+                if not got_msg:
+                    break
+        except websockets.exceptions.ConnectionClosed:
+            return

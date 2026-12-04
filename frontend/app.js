@@ -15,13 +15,35 @@ let micStream = null;
 let scriptNode = null;
 let nextPlayTime = 0;
 let currentStagingId = null;
+let activeUserBubble = null;
+let activeModelBubble = null;
 
 function appendTranscript(kind, label, text) {
   const div = document.createElement("div");
   div.className = `msg ${kind}`;
-  div.innerHTML = `<strong>${escapeHtml(label)}:</strong> ${escapeHtml(text)}`;
+  div.innerHTML = `<strong>${escapeHtml(label)}:</strong> <span class="msg-text">${escapeHtml(text)}</span>`;
   transcriptLog.appendChild(div);
   transcriptLog.scrollTop = transcriptLog.scrollHeight;
+  return div;
+}
+
+function appendStreamChunk(kind, label, chunk) {
+  const isUser = kind === "user";
+  let bubble = isUser ? activeUserBubble : activeModelBubble;
+  if (!bubble) {
+    bubble = appendTranscript(kind, label, chunk);
+    if (isUser) {
+      activeUserBubble = bubble;
+      activeModelBubble = null;
+    } else {
+      activeModelBubble = bubble;
+      activeUserBubble = null;
+    }
+  } else {
+    const span = bubble.querySelector(".msg-text");
+    if (span) span.textContent += chunk;
+    transcriptLog.scrollTop = transcriptLog.scrollHeight;
+  }
 }
 
 function appendTrace(trace) {
@@ -127,11 +149,15 @@ function connectWebSocket() {
         playPcm24k(msg.data_b64);
       } else if (msg.type === "barge_in") {
         clearAudioQueue();
+        activeModelBubble = null;
         appendTranscript("barge", "Barge-In", "Playback flushed on user interruption.");
       } else if (msg.type === "input_transcript") {
-        appendTranscript("user", "Engineer", msg.text);
+        appendStreamChunk("user", "Engineer", msg.text);
       } else if (msg.type === "output_transcript") {
-        appendTranscript("model", "Gemini Live", msg.text);
+        appendStreamChunk("model", "Gemini Live", msg.text);
+      } else if (msg.type === "turn_complete") {
+        activeModelBubble = null;
+        activeUserBubble = null;
       } else if (msg.type === "tool_trace") {
         appendTrace(msg);
       } else if (msg.type === "latency") {
