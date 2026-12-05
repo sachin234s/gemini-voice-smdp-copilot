@@ -68,7 +68,7 @@ chmod +x scripts/deploy_cloud_run.sh
 ./scripts/deploy_cloud_run.sh "<YOUR_GCP_PROJECT_ID>" asia-south1
 ```
 
-*(Note: When prompted for `GEMINI_API_KEY` and your custom `L2 MFA PIN`, `read -rsp` hides characters while you paste/type so secrets never appear in Cloud Shell history or recordings—just paste/type and press **Enter**.)*
+*(Note: When prompted for `GEMINI_API_KEY` and your custom `L2 MFA PIN`, `read -rsp` hides characters while you paste/type so secrets never appear in Cloud Shell history or recordings—just paste/type and press **Enter**. The script also automatically grants the default Compute/Cloud Build service account the `cloudbuild.builds.builder`, `storage.objectAdmin`, `artifactregistry.writer`, and `logging.logWriter` roles needed on new GCP projects and retries Cloud Build once if IAM propagation takes ~15s.)*
 
 Or run the equivalent manual `gcloud` commands:
 

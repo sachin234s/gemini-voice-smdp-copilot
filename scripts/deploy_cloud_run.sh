@@ -83,9 +83,25 @@ for sec in gemini-api-key hitl-mfa-pin-hash audit-hmac-secret; do
     --role="roles/secretmanager.secretAccessor" >/dev/null 2>&1 || true
 done
 
+echo "Ensuring Cloud Build & Artifact Registry IAM permissions on ${CLOUD_RUN_SA}..."
+for role in \
+  roles/cloudbuild.builds.builder \
+  roles/storage.objectAdmin \
+  roles/artifactregistry.writer \
+  roles/logging.logWriter; do
+  gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+    --member="serviceAccount:${CLOUD_RUN_SA}" \
+    --role="$role" \
+    --condition=None >/dev/null
+done
+
 IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO_NAME}/workbench:latest"
 echo "Building container remotely via Cloud Build: $IMAGE_URI"
-gcloud builds submit --tag "$IMAGE_URI" .
+if ! gcloud builds submit --tag "$IMAGE_URI" .; then
+  echo "Waiting 15s for newly added GCP IAM bindings to propagate and retrying Cloud Build..."
+  sleep 15
+  gcloud builds submit --tag "$IMAGE_URI" .
+fi
 
 echo "Deploying Cloud Run service '$SERVICE_NAME' in $REGION..."
 gcloud run deploy "$SERVICE_NAME" \
