@@ -67,7 +67,7 @@ def test_full_4_turn_noisy_noc_workflow_e2e(container: AppContainer) -> None:
     # Verify static UI loads
     ui_res = client.get("/")
     assert ui_res.status_code == 200
-    assert "RSPM Voice NOC Co-Pilot" in ui_res.text
+    assert "RSPM Telecom NOC Workbench" in ui_res.text
 
     ws_events: list[dict[str, Any]] = []
     with client.websocket_connect("/ws/voice") as ws:
@@ -102,6 +102,21 @@ def test_full_4_turn_noisy_noc_workflow_e2e(container: AppContainer) -> None:
     # Verify staged state is RELEASED and CERT-In audit chain is unbroken
     final_staged = client.get(f"/api/staged/{staging_id}").json()["staged_diff"]
     assert final_staged["status"] == StagedStatus.RELEASED.value
+    assert len(client.get("/api/staged").json()["staged_diffs"]) >= 1
+
+    # Post-patch ES9+ verification download must succeed with BrainpoolP256r1
+    verify_res = client.post(
+        "/api/smdp/verify-download",
+        json={"template_id": final_staged["target_template_id"]},
+    )
+    assert verify_res.status_code == 200
+    assert verify_res.json()["log"]["status"] == "SUCCESS"
+
+    # Rotate expiring Vendor X certificate and confirm warning clears
+    rot_res = client.post("/api/certs/vendor_x_euicc_signing_brainpool/rotate")
+    assert rot_res.status_code == 200
+    assert rot_res.json()["certificate"]["days_remaining"] == 180
+    assert rot_res.json()["certificate"]["warning"] is None
 
     audit_data = client.get("/api/audit").json()
     assert audit_data["chain_valid"] is True
@@ -109,3 +124,5 @@ def test_full_4_turn_noisy_noc_workflow_e2e(container: AppContainer) -> None:
     assert "query_es9_logs" in actions
     assert "stage_profile_diff" in actions
     assert "sign_and_release_profile" in actions
+    assert "verify_es9_download" in actions
+    assert "rotate_certificate" in actions

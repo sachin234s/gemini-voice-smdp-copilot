@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from rspm_voice_noc.domain.models import EsLogEntry, SgpMode
+from rspm_voice_noc.domain.models import EccCurve, EsLogEntry, SgpMode, TcaTemplate
 
 
 class SimulatorSmdpAdapter:
@@ -227,6 +227,38 @@ class SimulatorSmdpAdapter:
             )
             self._conn.commit()
         return order_id
+
+    def simulate_verification_download(self, template: TcaTemplate) -> EsLogEntry:
+        """Simulate an ES9+/eIM download test against a TCA template and log the result."""
+        now = datetime.now(UTC)
+        mismatch = (
+            template.vendor.lower() == "vendor x"
+            and template.ecc_curve != EccCurve.BRAINPOOL_P256R1
+        )
+        entry = EsLogEntry(
+            log_id=f"es9_ver_{uuid.uuid4().hex[:8]}",
+            timestamp_utc=now,
+            interface="ES9+" if template.sgp_mode == SgpMode.SGP22_CONSUMER else "ES9+/eIM",
+            sgp_mode=template.sgp_mode,
+            circle=template.circle,
+            vendor=template.vendor,
+            euicc_os_version="v4.2-IoT" if template.vendor.lower() == "vendor x" else "v6.1",
+            status="FAILED" if mismatch else "SUCCESS",
+            error_code="8.1.1" if mismatch else None,
+            error_detail=(
+                "Verification failed: Vendor X eUICC requires brainpoolP256r1 "
+                "(IMSI=404451122334455)"
+                if mismatch
+                else (
+                    f"Verification download succeeded with {template.ecc_curve.value} "
+                    f"over GSMA CI mTLS (IMSI=404451122334455)"
+                )
+            ),
+            subscriber_ref="MSISDN +919820998877",
+            template_id=template.template_id,
+        )
+        self.add_log(entry)
+        return entry
 
     def close(self) -> None:
         """Close underlying SQLite connection."""

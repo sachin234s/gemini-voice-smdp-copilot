@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from rspm_voice_noc.domain.exceptions import NotFoundError
 from rspm_voice_noc.domain.models import (
     EccCurve,
     HsmCertificateStatus,
@@ -23,12 +24,9 @@ class LocalCryptoVaultAdapter:
             EccCurve.NIST_P256: ec.generate_private_key(ec.SECP256R1()),
             EccCurve.BRAINPOOL_P256R1: ec.generate_private_key(ec.BrainpoolP256R1()),
         }
-
-    def check_certificates(self, vendor: str | None = None) -> list[HsmCertificateStatus]:
-        """Return simulated HSM (PKCS#11) & PKCS#12 cert statuses with expiry alerts."""
         now = datetime.now(UTC)
-        certs = [
-            HsmCertificateStatus(
+        self._certs: dict[str, HsmCertificateStatus] = {
+            "smdp_ci_root_nist_p256": HsmCertificateStatus(
                 cert_alias="smdp_ci_root_nist_p256",
                 keystore_type="HSM (PKCS#11)",
                 ecc_curve=EccCurve.NIST_P256,
@@ -38,7 +36,7 @@ class LocalCryptoVaultAdapter:
                 mtls_compliant=True,
                 warning=None,
             ),
-            HsmCertificateStatus(
+            "vendor_x_euicc_signing_brainpool": HsmCertificateStatus(
                 cert_alias="vendor_x_euicc_signing_brainpool",
                 keystore_type="PKCS#12 / Cloud KMS Bridge",
                 ecc_curve=EccCurve.BRAINPOOL_P256R1,
@@ -48,12 +46,32 @@ class LocalCryptoVaultAdapter:
                 mtls_compliant=True,
                 warning="Rotation due within 48 hours; schedule PKCS#12 renewal.",
             ),
-        ]
+        }
+
+    def check_certificates(self, vendor: str | None = None) -> list[HsmCertificateStatus]:
+        """Return simulated HSM (PKCS#11) & PKCS#12 cert statuses with expiry alerts."""
+        certs = list(self._certs.values())
         if vendor:
             v_low = vendor.lower().strip()
             filtered = [c for c in certs if v_low in c.cert_alias or v_low in c.issuer.lower()]
             return filtered or certs
         return certs
+
+    def rotate_certificate(self, cert_alias: str) -> HsmCertificateStatus:
+        """Simulate rotating an expiring HSM/PKCS#12 certificate for 180 days."""
+        existing = self._certs.get(cert_alias)
+        if existing is None:
+            raise NotFoundError(f"Certificate alias {cert_alias!r} not found")
+        now = datetime.now(UTC)
+        rotated = existing.model_copy(
+            update={
+                "expires_at_utc": now + timedelta(days=180),
+                "days_remaining": 180,
+                "warning": None,
+            }
+        )
+        self._certs[cert_alias] = rotated
+        return rotated
 
     def sign_staged_payload(
         self,

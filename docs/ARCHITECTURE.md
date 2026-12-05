@@ -2,24 +2,24 @@
 
 ## 1. Design Philosophy
 
-The **RSPM Voice NOC Co-Pilot** follows **Hexagonal Architecture (Ports & Adapters)** so that:
+The **RSPM Telecom NOC Workbench** follows **Hexagonal Architecture (Ports & Adapters)** so that:
 1. **No live SM-DP+ / HSM is required** for development, demoing, or automated CI testing.
 2. **Swapping in a production GSMA SGP.22/SGP.32 SM-DP+ or PKCS#11 HSM** requires only implementing an adapter class against the typed `Protocol` interfaces in `src/rspm_voice_noc/ports/interfaces.py` and changing `RSPM_MODE`.
 3. **Safety policies are deterministic code**, never LLM prompt instructions alone.
 
 ```mermaid
 flowchart TD
-    UI["NOC Split-Screen Console (WebAudio 16kHz PCM + Telemetry + Tier-3 MFA Gate)"]
+    UI["4-Tab Telecom NOC Workbench (WebAudio 16kHz Mic + 24kHz Playback + Echo Guard + Tier-3 MFA)"]
     WS["FastAPI WebSocket Relay (/ws/voice) & REST API (/api/*)"]
-    LIVE["Gemini 3.8 Live Session (google-genai native audio + NON_BLOCKING tools)"]
+    LIVE["Gemini 3.8 Live Session (google-genai v1beta multi-turn + NON_BLOCKING tools)"]
     RED["Deterministic PII & Secret Redaction Gateway"]
     POL["3-Tier HITL Policy Engine & Diff-Hash Token Binding"]
     PORTS["Typed Ports (SmdpProvisioningPort, TcaTemplatePort, CryptoVaultPort, AuditLogPort)"]
     SIM["Local Simulators (SQLite SM-DP+/eIM, TCA v3.3 ASN.1, ECDSA Vault, CERT-In Audit)"]
     PROD["Future Production Adapters (Java 21 SM-DP+ mTLS, PKCS#11 HSM, BigQuery asia-south1)"]
 
-    UI <-->|PCM Audio + Control JSON| WS
-    WS <-->|Audio + Tool Calls| LIVE
+    UI <-->|16kHz/24kHz PCM + Control JSON| WS
+    WS <-->|v1beta WSS Audio + Tool Calls| LIVE
     WS --> POL
     POL --> RED
     RED --> PORTS
@@ -29,16 +29,22 @@ flowchart TD
 
 ---
 
-## 2. Package Layout
+## 2. Key Technical Details
+
+### Voice Pipeline (`frontend/app.js` + `src/rspm_voice_noc/voice/`)
+- **Browser Audio Isolation:** Uses separate `micCtx` (native hardware rate linearly resampled to exact `16000 Hz` Int16 mono PCM, routed through a `0`-gain node) and `playCtx` (`24000 Hz` output), plus `echoCancellation` and **Echo Guard** to prevent laptop speaker feedback loops.
+- **Gemini Live `v1beta` Multi-Turn Loop (`gemini_live.py`):** Explicitly pins `http_options=types.HttpOptions(api_version="v1beta")` and wraps `session.receive()` in a multi-turn loop so post-`tool_call` spoken responses stream cleanly across turns.
+
+### Package Layout
 
 | Module | Responsibility |
 |---|---|
 | `src/rspm_voice_noc/domain/` | Immutable Pydantic v2 models (`EsLogEntry`, `TcaTemplate`, `StagedProfileDiff`, `HitlApprovalToken`, `CertInAuditRecord`) and typed exceptions. |
 | `src/rspm_voice_noc/ports/` | `typing.Protocol` contracts decoupling business logic from infrastructure. |
 | `src/rspm_voice_noc/security/` | Deterministic Indian PII/key redactor, 3-Tier HITL policy + diff-hash MFA gate, and SHA-256 hash-chained CERT-In audit logger. |
-| `src/rspm_voice_noc/adapters/` | Stateful SM-DP+ (`ES2+`/`ES9+`/`SGP.32 eIM`) simulator, TCA v3.3 template/curve engine, ECDSA (`NIST P-256` & `BrainpoolP256r1`) crypto vault, and DI container. |
+| `src/rspm_voice_noc/adapters/` | Stateful SM-DP+ (`ES2+`/`ES9+`/`SGP.32 eIM` + verification download) simulator, TCA v3.3 template/curve engine, ECDSA (`NIST P-256` & `BrainpoolP256r1`) vault + cert rotation, and DI container. |
 | `src/rspm_voice_noc/voice/` | `gemini-3.8-live` session wrapper, `NON_BLOCKING` function declarations, policy-guarded tool dispatcher, and WebSocket relay with barge-in handling. |
-| `src/rspm_voice_noc/api/` | FastAPI app factory, security headers middleware, REST routes for HITL approval & audit inspection, and static frontend serving. |
+| `src/rspm_voice_noc/api/` | FastAPI app factory, security headers middleware, REST routes (`/api/logs`, `/api/templates`, `/api/staged`, `/api/hitl/*`, `/api/smdp/verify-download`, `/api/certs/*/rotate`, `/api/audit`), and static frontend mount. |
 
 ---
 

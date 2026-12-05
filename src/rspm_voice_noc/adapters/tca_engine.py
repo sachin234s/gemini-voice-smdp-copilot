@@ -154,6 +154,15 @@ class TcaTemplateEngine:
                 raise NotFoundError(f"Staged profile {staging_id!r} not found")
             return diff
 
+    def list_staged_diffs(self) -> list[StagedProfileDiff]:
+        """List all staged diffs ordered newest first."""
+        with self._lock:
+            return sorted(
+                self._staged.values(),
+                key=lambda d: d.created_at_utc,
+                reverse=True,
+            )
+
     def replace_staged_diff_for_test(self, diff: StagedProfileDiff) -> None:
         """Replace staged diff record in-memory (intended for tamper detection tests)."""
         with self._lock:

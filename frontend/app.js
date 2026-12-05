@@ -1,22 +1,58 @@
 const transcriptLog = document.getElementById("transcriptLog");
 const toolTraceLog = document.getElementById("toolTraceLog");
-const certSummary = document.getElementById("certSummary");
+const traceCount = document.getElementById("traceCount");
+const logsTableBody = document.getElementById("logsTableBody");
+const rcaCallout = document.getElementById("rcaCallout");
 const stagedCard = document.getElementById("stagedCard");
 const mfaBox = document.getElementById("mfaBox");
 const releaseResult = document.getElementById("releaseResult");
 const gateStatusTag = document.getElementById("gateStatusTag");
 const latencyBadge = document.getElementById("latencyBadge");
 const auditBadge = document.getElementById("auditBadge");
+const auditIntegrityTag = document.getElementById("auditIntegrityTag");
+const incidentBadge = document.getElementById("incidentBadge");
 const wsDot = document.getElementById("wsDot");
+const wsStateTag = document.getElementById("wsStateTag");
+const micMeterFill = document.getElementById("micMeterFill");
+const micStatusText = document.getElementById("micStatusText");
+const echoGuardToggle = document.getElementById("echoGuardToggle");
 
 let ws = null;
-let audioCtx = null;
+let micCtx = null;
+let playCtx = null;
 let micStream = null;
 let scriptNode = null;
 let nextPlayTime = 0;
 let currentStagingId = null;
+let currentReleasedTemplateId = null;
 let activeUserBubble = null;
 let activeModelBubble = null;
+let traceTotal = 0;
+let wasSpeaking = false;
+let silenceTimer = null;
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function setActiveStep(stepNum) {
+  for (let i = 1; i <= 4; i++) {
+    const el = document.getElementById(`step${i}`);
+    el.classList.remove("active", "done");
+    if (i < stepNum) el.classList.add("done");
+    else if (i === stepNum) el.classList.add("active");
+  }
+}
+
+function switchTab(tabName) {
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tabName));
+  document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === `tab-${tabName}`));
+}
+
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+auditBadge.addEventListener("click", () => switchTab("security"));
 
 function appendTranscript(kind, label, text) {
   const div = document.createElement("div");
@@ -47,6 +83,8 @@ function appendStreamChunk(kind, label, chunk) {
 }
 
 function appendTrace(trace) {
+  traceTotal += 1;
+  traceCount.textContent = String(traceTotal);
   const div = document.createElement("div");
   div.className = "trace-card";
   div.innerHTML = `
@@ -55,184 +93,252 @@ function appendTrace(trace) {
     <pre>${escapeHtml(JSON.stringify(trace.result, null, 2))}</pre>
   `;
   toolTraceLog.prepend(div);
-  if (trace.staged_diff) renderStagedDiff(trace.staged_diff);
-  refreshAuditStatus();
+  if (trace.staged_diff) {
+    renderStagedDiff(trace.staged_diff);
+    switchTab("tca");
+  }
+  if (trace.tool === "query_es9_logs") loadLogs();
+  if (trace.tool === "check_hsm_cert") loadCerts();
+  loadAudit();
 }
 
 function renderStagedDiff(diff) {
   currentStagingId = diff.staging_id;
-  stagedCard.className = "staged-card";
+  const released = diff.status === "RELEASED";
+  if (released) currentReleasedTemplateId = diff.target_template_id;
+
+  stagedCard.className = "";
   stagedCard.innerHTML = `
-    <div><strong>Staging ID:</strong> <code>${escapeHtml(diff.staging_id)}</code></div>
-    <div><strong>Template:</strong> ${escapeHtml(diff.source_template_id)} → <code>${escapeHtml(diff.target_template_id)}</code></div>
-    <div><strong>Circle / Vendor:</strong> ${escapeHtml(diff.target_circle)} / ${escapeHtml(diff.target_vendor)}</div>
-    <div><strong>ECC Curve Fix:</strong> <code>${escapeHtml(diff.previous_curve)}</code> → <code>${escapeHtml(diff.new_curve)}</code></div>
-    <div><strong>Diff SHA-256:</strong> <code>${escapeHtml(diff.diff_sha256.slice(0, 24))}...</code></div>
-    <div><strong>Status:</strong> <code id="stagedStatusCode">${escapeHtml(diff.status)}</code></div>
+    <table class="diff-table">
+      <thead><tr><th>TCA Parameter</th><th>Source (${escapeHtml(diff.source_template_id)})</th><th>Staged (${escapeHtml(diff.target_template_id)})</th></tr></thead>
+      <tbody>
+        <tr><td>Target Circle</td><td>Karnataka / Source</td><td class="diff-changed">${escapeHtml(diff.target_circle)}</td></tr>
+        <tr><td>eUICC Vendor</td><td>Source</td><td class="diff-changed">${escapeHtml(diff.target_vendor)}</td></tr>
+        <tr><td>ECC Curve</td><td><code>${escapeHtml(diff.previous_curve)}</code></td><td class="diff-changed"><code>${escapeHtml(diff.new_curve)}</code></td></tr>
+        <tr><td>TCA Spec / Mode</td><td>v3.3</td><td>v3.3 (SGP.32 eIM + 5G SA)</td></tr>
+        <tr><td>Staging ID</td><td colspan="2"><code>${escapeHtml(diff.staging_id)}</code> • Status: <code id="stagedStatusCode">${escapeHtml(diff.status)}</code></td></tr>
+        <tr><td>Diff SHA-256</td><td colspan="2"><code title="${escapeHtml(diff.diff_sha256)}">${escapeHtml(diff.diff_sha256.slice(0, 24))}...</code></td></tr>
+      </tbody>
+    </table>
   `;
   mfaBox.classList.remove("hidden");
-  releaseResult.classList.add("hidden");
-  gateStatusTag.textContent = "AWAITING L2 MFA";
-  gateStatusTag.className = "tag tag-red";
-}
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
-async function refreshHealthAndCerts() {
-  try {
-    const [hRes, cRes] = await Promise.all([fetch("/health"), fetch("/api/certs")]);
-    const h = await hRes.json();
-    const c = await cRes.json();
-    document.getElementById("regionBadge").textContent = `${h.gcp_region} • Zero-PII (${h.rspm_mode})`;
-    const warnCert = (c.certificates || []).find((x) => x.warning);
-    certSummary.textContent = warnCert
-      ? `HSM/PKCS#12 Alert: ${warnCert.cert_alias} (${warnCert.ecc_curve}) — ${warnCert.warning}`
-      : "All HSM/PKCS#12 certificates healthy.";
-  } catch (err) {
-    certSummary.textContent = `Cert check failed: ${err}`;
+  if (!released) {
+    releaseResult.classList.add("hidden");
+    gateStatusTag.textContent = "AWAITING L2 MFA";
+    gateStatusTag.className = "tag tag-red";
+    setActiveStep(3);
+  } else {
+    gateStatusTag.textContent = "RELEASED (MFA VERIFIED)";
+    gateStatusTag.className = "tag tag-unlocked";
   }
 }
 
-async function refreshAuditStatus() {
-  try {
-    const res = await fetch("/api/audit?limit=10");
-    const data = await res.json();
-    auditBadge.textContent = `CERT-In Chain: ${data.chain_valid ? "VERIFIED" : "BROKEN"} (${data.count})`;
-  } catch {
-    auditBadge.textContent = "CERT-In Chain: Error";
+async function loadHealth() {
+  const res = await fetch("/health");
+  const h = await res.json();
+  document.getElementById("regionBadge").textContent = `${h.gcp_region} • Zero-PII (${h.rspm_mode})`;
+}
+
+async function loadLogs() {
+  const circle = document.getElementById("filterCircle").value;
+  const vendor = document.getElementById("filterVendor").value;
+  const status = document.getElementById("filterStatus").value;
+  const qs = new URLSearchParams({ limit: "30" });
+  if (circle) qs.set("circle", circle);
+  if (vendor) qs.set("vendor", vendor);
+  if (status) qs.set("status", status);
+
+  const res = await fetch(`/api/logs?${qs.toString()}`);
+  const data = await res.json();
+  const logs = data.logs || [];
+
+  const failedMh = logs.filter((l) => l.status === "FAILED" && l.circle === "Maharashtra");
+  const verifiedPass = logs.some((l) => l.log_id.startsWith("es9_ver_") && l.status === "SUCCESS");
+
+  if (verifiedPass) {
+    incidentBadge.textContent = "INC-MH-811 • RESOLVED (Verified)";
+    incidentBadge.className = "incident-pill incident-resolved";
+    rcaCallout.className = "rca-callout resolved";
+    rcaCallout.innerHTML = `<div><strong>Fix Verified on ES9+ Simulator:</strong> Patched template <code>${escapeHtml(currentReleasedTemplateId || "MA_5G_IOT_VENDORX_V3")}</code> succeeded with <code>brainpoolP256r1</code> over GSMA CI mTLS.</div>`;
+    setActiveStep(5);
+  } else if (failedMh.length > 0) {
+    incidentBadge.textContent = `INC-MH-811 • ACTIVE OUTAGE (${failedMh.length} Failed)`;
+    incidentBadge.className = "incident-pill incident-open";
+    rcaCallout.className = "rca-callout";
+    rcaCallout.innerHTML = `
+      <div><strong>Root Cause (Error 8.1.1):</strong> Vendor X eUICC OS <code>v4.2-IoT</code> rejects <code>secp256r1</code> on <code>MH_IOT_V2</code> and requires <code>brainpoolP256r1</code>.</div>
+      <button class="btn btn-primary btn-sm" id="btnQuickFix">Stage Brainpool Patch →</button>
+    `;
+    document.getElementById("btnQuickFix").addEventListener("click", () => quickStagePatch());
+  } else {
+    rcaCallout.className = "rca-callout resolved";
+    rcaCallout.innerHTML = `<div><strong>No active failures</strong> matching the current filter.</div>`;
   }
-}
 
-function playPcm24k(b64) {
-  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const view = new Int16Array(bytes.buffer);
-  const float32 = new Float32Array(view.length);
-  for (let i = 0; i < view.length; i++) float32[i] = view[i] / 32768.0;
+  logsTableBody.innerHTML = logs
+    .map((l) => {
+      const ist = new Date(l.timestamp_utc).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour12: false });
+      const badge = l.status === "FAILED"
+        ? `<span class="tag tag-red">FAILED ${escapeHtml(l.error_code || "")}</span>`
+        : `<span class="tag tag-sage">SUCCESS</span>`;
+      const actionBtn = l.status === "FAILED"
+        ? `<button class="btn btn-outline btn-sm btn-fix-row" data-circle="${escapeHtml(l.circle)}" data-vendor="${escapeHtml(l.vendor)}">Fix Curve →</button>`
+        : `<code>${escapeHtml(l.subscriber_ref)}</code>`;
+      return `
+        <tr>
+          <td><code>${ist}</code></td>
+          <td>${escapeHtml(l.interface)}<br><small>${escapeHtml(l.sgp_mode)}</small></td>
+          <td>${escapeHtml(l.circle)}<br><small>${escapeHtml(l.vendor)} (${escapeHtml(l.euicc_os_version)})</small></td>
+          <td><code>${escapeHtml(l.template_id)}</code></td>
+          <td>${badge}</td>
+          <td>${escapeHtml(l.error_detail)}</td>
+          <td>${actionBtn}</td>
+        </tr>
+      `;
+    })
+    .join("");
 
-  const buf = audioCtx.createBuffer(1, float32.length, 24000);
-  buf.getChannelData(0).set(float32);
-  const src = audioCtx.createBufferSource();
-  src.buffer = buf;
-  src.connect(audioCtx.destination);
-  const startAt = Math.max(audioCtx.currentTime, nextPlayTime);
-  src.start(startAt);
-  nextPlayTime = startAt + buf.duration;
-}
-
-function clearAudioQueue() {
-  nextPlayTime = audioCtx ? audioCtx.currentTime : 0;
-}
-
-function connectWebSocket() {
-  return new Promise((resolve, reject) => {
-    if (ws && ws.readyState === WebSocket.OPEN) return resolve(ws);
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    ws = new WebSocket(`${proto}//${location.host}/ws/voice`);
-    ws.onopen = () => {
-      wsDot.classList.add("live");
-      resolve(ws);
-    };
-    ws.onerror = (e) => reject(e);
-    ws.onclose = () => {
-      wsDot.classList.remove("live");
-    };
-    ws.onmessage = (ev) => {
-      const msg = JSON.parse(ev.data);
-      if (msg.type === "session_ready") {
-        appendTranscript("model", "System", `Gemini Live session connected (${msg.correlation_id})`);
-      } else if (msg.type === "audio") {
-        playPcm24k(msg.data_b64);
-      } else if (msg.type === "barge_in") {
-        clearAudioQueue();
-        activeModelBubble = null;
-        appendTranscript("barge", "Barge-In", "Playback flushed on user interruption.");
-      } else if (msg.type === "input_transcript") {
-        appendStreamChunk("user", "Engineer", msg.text);
-      } else if (msg.type === "output_transcript") {
-        appendStreamChunk("model", "Gemini Live", msg.text);
-      } else if (msg.type === "turn_complete") {
-        activeModelBubble = null;
-        activeUserBubble = null;
-      } else if (msg.type === "tool_trace") {
-        appendTrace(msg);
-      } else if (msg.type === "latency") {
-        latencyBadge.textContent = `Latency: ${msg.ms} ms`;
-      } else if (msg.type === "error") {
-        appendTranscript("error", "Error", msg.message);
-      }
-    };
+  document.querySelectorAll(".btn-fix-row").forEach((btn) => {
+    btn.addEventListener("click", () => quickStagePatch(btn.dataset.circle, btn.dataset.vendor));
   });
 }
 
-document.getElementById("btnStartMic").addEventListener("click", async () => {
-  try {
-    await connectWebSocket();
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-    micStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, sampleRate: 16000 } });
-    const src = audioCtx.createMediaStreamSource(micStream);
-    scriptNode = audioCtx.createScriptProcessor(4096, 1, 1);
-    scriptNode.onaudioprocess = (e) => {
-      if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      const input = e.inputBuffer.getChannelData(0);
-      const pcm = new Int16Array(input.length);
-      for (let i = 0; i < input.length; i++) {
-        const s = Math.max(-1, Math.min(1, input[i]));
-        pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-      }
-      const b64 = btoa(String.fromCharCode(...new Uint8Array(pcm.buffer)));
-      ws.send(JSON.stringify({ type: "audio", data_b64: b64 }));
-    };
-    src.connect(scriptNode);
-    scriptNode.connect(audioCtx.destination);
-    document.getElementById("btnStartMic").disabled = true;
-    document.getElementById("btnStopMic").disabled = false;
-  } catch (err) {
-    appendTranscript("error", "Mic", String(err));
-  }
-});
+async function loadTemplates() {
+  const res = await fetch("/api/templates");
+  const data = await res.json();
+  const tpls = data.templates || [];
+  const select = document.getElementById("srcTemplateSelect");
+  const prev = select.value || "KA_5G_SA_V3";
+  select.innerHTML = tpls
+    .map((t) => `<option value="${escapeHtml(t.template_id)}">${escapeHtml(t.template_id)} (${escapeHtml(t.ecc_curve)})</option>`)
+    .join("");
+  if ([...select.options].some((o) => o.value === prev)) select.value = prev;
 
-document.getElementById("btnStopMic").addEventListener("click", () => {
-  if (scriptNode) scriptNode.disconnect();
-  if (micStream) micStream.getTracks().forEach((t) => t.stop());
-  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "audio_end" }));
-  document.getElementById("btnStartMic").disabled = false;
-  document.getElementById("btnStopMic").disabled = true;
-});
+  document.getElementById("templateCatalog").innerHTML = tpls
+    .map(
+      (t) => `
+      <div class="catalog-item">
+        <div><strong>${escapeHtml(t.template_id)}</strong> • ${escapeHtml(t.circle)} / ${escapeHtml(t.vendor)} • <code>${escapeHtml(t.ecc_curve)}</code></div>
+        <button class="btn btn-secondary btn-sm btn-test-tpl" data-tpl="${escapeHtml(t.template_id)}">Test ES9+</button>
+      </div>`
+    )
+    .join("");
 
-document.getElementById("textForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const input = document.getElementById("textInput");
-  const text = input.value.trim();
-  if (!text) return;
-  input.value = "";
-  appendTranscript("user", "Engineer", text);
-  await connectWebSocket();
-  ws.send(JSON.stringify({ type: "text", text }));
-});
+  document.querySelectorAll(".btn-test-tpl").forEach((b) => {
+    b.addEventListener("click", () => runVerificationDownload(b.dataset.tpl));
+  });
+}
 
-document.getElementById("btnDemoFlow").addEventListener("click", async () => {
-  appendTranscript("user", "Turn 1 (Hinglish + Noise)", "Bhai, Maharashtra SGP.32 IoT profiles download kyun fail ho rahe hain?");
+async function loadCerts() {
+  const res = await fetch("/api/certs");
+  const data = await res.json();
+  const certs = data.certificates || [];
+  document.getElementById("certsGrid").innerHTML = certs
+    .map(
+      (c) => `
+      <div class="cert-card ${c.warning ? "warn" : ""}">
+        <div><strong>${escapeHtml(c.cert_alias)}</strong></div>
+        <div>Keystore: ${escapeHtml(c.keystore_type)} • Curve: <code>${escapeHtml(c.ecc_curve)}</code></div>
+        <div>Issuer: ${escapeHtml(c.issuer)} • Remaining: <strong>${c.days_remaining} days</strong></div>
+        ${
+          c.warning
+            ? `<div style="margin-top:6px;color:#9a3412;">${escapeHtml(c.warning)}</div>
+               <button class="btn btn-primary btn-sm mt-12 btn-rotate-cert" data-alias="${escapeHtml(c.cert_alias)}">Rotate Certificate (+180d)</button>`
+            : `<div style="margin-top:6px;"><span class="tag tag-sage">Healthy • mTLS Ready</span></div>`
+        }
+      </div>`
+    )
+    .join("");
+
+  document.querySelectorAll(".btn-rotate-cert").forEach((b) => {
+    b.addEventListener("click", async () => {
+      await fetch(`/api/certs/${encodeURIComponent(b.dataset.alias)}/rotate`, { method: "POST" });
+      await loadCerts();
+      await loadAudit();
+    });
+  });
+}
+
+async function loadAudit() {
+  const res = await fetch("/api/audit?limit=25");
+  const data = await res.json();
+  const label = data.chain_valid ? "VERIFIED" : "BROKEN";
+  auditBadge.textContent = `CERT-In Chain: ${label} (${data.count})`;
+  auditIntegrityTag.textContent = `SHA-256 Chain: ${label}`;
+  document.getElementById("auditTableBody").innerHTML = (data.records || [])
+    .slice()
+    .reverse()
+    .map(
+      (r) => `
+      <tr>
+        <td><code>#${r.seq}</code></td>
+        <td><code>${escapeHtml(r.timestamp_ist.slice(11, 19))} IST</code></td>
+        <td><code>${escapeHtml(r.tier)}</code></td>
+        <td>${escapeHtml(r.actor)}</td>
+        <td><strong>${escapeHtml(r.action)}</strong></td>
+        <td>${escapeHtml(r.outcome)}</td>
+        <td><code>${escapeHtml(r.entry_hash.slice(0, 12))}...</code></td>
+      </tr>`
+    )
+    .join("");
+}
+
+async function stagePatch(sourceId, circle, vendor, curve) {
   const t0 = performance.now();
-  const logRes = await fetch("/api/logs?circle=Maharashtra&vendor=Vendor%20X&status=FAILED");
-  const logData = await logRes.json();
-  appendTrace({ tool: "query_es9_logs", tier: "TIER1_AUTO_READ", outcome: "SUCCESS", latency_ms: Math.round(performance.now() - t0), result: logData });
-
-  appendTranscript("barge", "Turn 2 (Barge-In)", "Ruko — sirf Vendor X ka ASN.1 error dikhao, aur Karnataka template clone karke Brainpool curve lagao.");
-  const t1 = performance.now();
-  const stgRes = await fetch("/api/staged", {
+  const res = await fetch("/api/staged", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ source_template_id: "KA_5G_SA_V3", target_circle: "Maharashtra", target_vendor: "Vendor X", target_curve: "brainpoolP256r1" }),
+    body: JSON.stringify({
+      source_template_id: sourceId,
+      target_circle: circle,
+      target_vendor: vendor,
+      target_curve: curve,
+    }),
   });
-  const stgData = await stgRes.json();
-  latencyBadge.textContent = `Latency: ${Math.round(performance.now() - t1)} ms`;
-  appendTrace({ tool: "stage_profile_diff", tier: "TIER2_SPOKEN_READBACK_STAGE", outcome: "STAGED", latency_ms: Math.round(performance.now() - t1), result: stgData, staged_diff: stgData.staged_diff });
-  appendTranscript("model", "Turn 3 (Spoken Read-Back)", `Staged ${stgData.staged_diff.target_template_id} switching secp256r1 to brainpoolP256r1. Voice signing is blocked—enter L2 MFA PIN in HITL Console.`);
+  const data = await res.json();
+  if (!res.ok) {
+    appendTranscript("error", "Staging", data.detail || "Failed to stage patch");
+    return null;
+  }
+  const ms = Math.round(performance.now() - t0);
+  appendTrace({ tool: "stage_profile_diff", tier: "TIER2_SPOKEN_READBACK_STAGE", outcome: "STAGED", latency_ms: ms, result: data, staged_diff: data.staged_diff });
+  return data.staged_diff;
+}
+
+async function quickStagePatch(circle = "Maharashtra", vendor = "Vendor X") {
+  document.getElementById("targetCircleInput").value = circle;
+  document.getElementById("targetVendorInput").value = vendor;
+  document.getElementById("targetCurveSelect").value = "brainpoolP256r1";
+  await stagePatch(document.getElementById("srcTemplateSelect").value || "KA_5G_SA_V3", circle, vendor, "brainpoolP256r1");
+}
+
+async function runVerificationDownload(templateId) {
+  const res = await fetch("/api/smdp/verify-download", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ template_id: templateId }),
+  });
+  const data = await res.json();
+  if (res.ok) {
+    appendTranscript(
+      data.log.status === "SUCCESS" ? "model" : "error",
+      "ES9+ Verification",
+      `${data.log.template_id}: ${data.log.status} — ${data.log.error_detail}`
+    );
+    await loadLogs();
+    await loadAudit();
+    switchTab("logs");
+  }
+}
+
+document.getElementById("stageForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await stagePatch(
+    document.getElementById("srcTemplateSelect").value,
+    document.getElementById("targetCircleInput").value.trim(),
+    document.getElementById("targetVendorInput").value.trim(),
+    document.getElementById("targetCurveSelect").value
+  );
 });
 
 document.getElementById("btnApproveMfa").addEventListener("click", async () => {
@@ -248,19 +354,255 @@ document.getElementById("btnApproveMfa").addEventListener("click", async () => {
     appendTranscript("error", "Tier-3 MFA", data.detail || "MFA denied");
     return;
   }
+  currentReleasedTemplateId = data.release.target_template_id;
   gateStatusTag.textContent = "RELEASED (MFA VERIFIED)";
   gateStatusTag.className = "tag tag-unlocked";
   const statusEl = document.getElementById("stagedStatusCode");
   if (statusEl) statusEl.textContent = "RELEASED";
+  setActiveStep(4);
+
   releaseResult.classList.remove("hidden");
   releaseResult.innerHTML = `
     <div><strong>ES2+ Order ID:</strong> <code>${escapeHtml(data.release.es2_release_order_id)}</code></div>
-    <div><strong>Curve / Keystore:</strong> <code>${escapeHtml(data.release.keystore_used)}</code></div>
+    <div><strong>Keystore:</strong> <code>${escapeHtml(data.release.keystore_used)}</code></div>
     <div><strong>ECDSA Sig:</strong> <code>${escapeHtml(data.release.signature_hex.slice(0, 32))}...</code></div>
+    <button class="btn btn-sage btn-sm mt-12" id="btnVerifyNow">Run Post-Patch ES9+ Verification Download</button>
   `;
+  document.getElementById("btnVerifyNow").addEventListener("click", () => runVerificationDownload(currentReleasedTemplateId));
   appendTrace({ tool: "sign_and_release_profile", tier: "TIER3_HARD_MFA_SIGN", outcome: "RELEASED", latency_ms: 12, result: data.release });
-  await refreshAuditStatus();
+  await loadTemplates();
+  await loadAudit();
 });
 
-refreshHealthAndCerts();
-refreshAuditStatus();
+// --- Audio Helpers: Dedicated 24kHz Playback + Hardware->16kHz Resampled Mic ---
+function ensurePlayCtx() {
+  if (!playCtx || playCtx.state === "closed") {
+    playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+  }
+  if (playCtx.state === "suspended") playCtx.resume();
+  return playCtx;
+}
+
+function playPcm24k(b64) {
+  const ctx = ensurePlayCtx();
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const view = new Int16Array(bytes.buffer);
+  const float32 = new Float32Array(view.length);
+  for (let i = 0; i < view.length; i++) float32[i] = view[i] / 32768.0;
+
+  const buf = ctx.createBuffer(1, float32.length, 24000);
+  buf.getChannelData(0).set(float32);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(ctx.destination);
+  const startAt = Math.max(ctx.currentTime, nextPlayTime);
+  src.start(startAt);
+  nextPlayTime = startAt + buf.duration;
+}
+
+function clearAudioQueue() {
+  if (playCtx) nextPlayTime = playCtx.currentTime;
+}
+
+function downsampleTo16k(buffer, inputRate) {
+  if (inputRate === 16000) return buffer;
+  const ratio = inputRate / 16000;
+  const newLen = Math.floor(buffer.length / ratio);
+  const out = new Float32Array(newLen);
+  for (let i = 0; i < newLen; i++) {
+    const pos = i * ratio;
+    const idx = Math.floor(pos);
+    const frac = pos - idx;
+    const s0 = buffer[idx] || 0;
+    const s1 = buffer[Math.min(idx + 1, buffer.length - 1)] || 0;
+    out[i] = s0 + (s1 - s0) * frac;
+  }
+  return out;
+}
+
+function bytesToBase64(uint8) {
+  let binary = "";
+  const chunk = 8192;
+  for (let i = 0; i < uint8.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, uint8.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function connectWebSocket() {
+  return new Promise((resolve, reject) => {
+    if (ws && ws.readyState === WebSocket.OPEN) return resolve(ws);
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(`${proto}//${location.host}/ws/voice`);
+    ws.onopen = () => {
+      wsDot.classList.add("live");
+      wsStateTag.textContent = "Live WSS";
+      wsStateTag.className = "tag tag-sage";
+      resolve(ws);
+    };
+    ws.onerror = (e) => reject(e);
+    ws.onclose = () => {
+      wsDot.classList.remove("live");
+      wsStateTag.textContent = "Offline";
+      wsStateTag.className = "tag tag-warm";
+    };
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === "session_ready") {
+        appendTranscript("model", "System", `Connected to Gemini 3.8 Live (${msg.correlation_id})`);
+      } else if (msg.type === "audio") {
+        playPcm24k(msg.data_b64);
+      } else if (msg.type === "barge_in") {
+        clearAudioQueue();
+        activeModelBubble = null;
+        appendTranscript("barge", "Barge-In", "Playback cleared on user interruption.");
+      } else if (msg.type === "input_transcript") {
+        appendStreamChunk("user", "Engineer", msg.text);
+      } else if (msg.type === "output_transcript") {
+        appendStreamChunk("model", "Gemini Live", msg.text);
+      } else if (msg.type === "turn_complete") {
+        activeModelBubble = null;
+        activeUserBubble = null;
+      } else if (msg.type === "tool_trace") {
+        appendTrace(msg);
+      } else if (msg.type === "latency") {
+        latencyBadge.textContent = `Audio Latency: ${msg.ms} ms`;
+      } else if (msg.type === "error") {
+        appendTranscript("error", "Error", msg.message);
+      }
+    };
+  });
+}
+
+document.getElementById("btnStartMic").addEventListener("click", async () => {
+  try {
+    ensurePlayCtx();
+    await connectWebSocket();
+    micCtx = new (window.AudioContext || window.webkitAudioContext)();
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    const src = micCtx.createMediaStreamSource(micStream);
+    scriptNode = micCtx.createScriptProcessor(4096, 1, 1);
+    const silentGain = micCtx.createGain();
+    silentGain.gain.value = 0;
+
+    scriptNode.onaudioprocess = (e) => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      const raw = e.inputBuffer.getChannelData(0);
+
+      // Compute RMS level for meter & Echo Guard
+      let sum = 0;
+      for (let i = 0; i < raw.length; i++) sum += raw[i] * raw[i];
+      const rms = Math.sqrt(sum / raw.length);
+      micMeterFill.style.width = `${Math.min(100, Math.round(rms * 650))}%`;
+
+      const aiSpeaking = playCtx && playCtx.currentTime < nextPlayTime + 0.35;
+      if (echoGuardToggle.checked && aiSpeaking) {
+        micStatusText.textContent = "AI speaking (Echo Guard)";
+        return;
+      }
+      micStatusText.textContent = rms > 0.012 ? "Speaking..." : "Listening";
+
+      if (rms > 0.012) {
+        wasSpeaking = true;
+        if (silenceTimer) {
+          clearTimeout(silenceTimer);
+          silenceTimer = null;
+        }
+      } else if (wasSpeaking && !silenceTimer) {
+        silenceTimer = setTimeout(() => {
+          wasSpeaking = false;
+          silenceTimer = null;
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "audio_end" }));
+          }
+        }, 850);
+      }
+
+      const downsampled = downsampleTo16k(raw, micCtx.sampleRate);
+      const pcm = new Int16Array(downsampled.length);
+      for (let i = 0; i < downsampled.length; i++) {
+        const s = Math.max(-1, Math.min(1, downsampled[i]));
+        pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+      ws.send(JSON.stringify({ type: "audio", data_b64: bytesToBase64(new Uint8Array(pcm.buffer)) }));
+    };
+
+    src.connect(scriptNode);
+    scriptNode.connect(silentGain);
+    silentGain.connect(micCtx.destination);
+    document.getElementById("btnStartMic").disabled = true;
+    document.getElementById("btnStopMic").disabled = false;
+    micStatusText.textContent = "Listening";
+  } catch (err) {
+    appendTranscript("error", "Mic", String(err));
+  }
+});
+
+document.getElementById("btnStopMic").addEventListener("click", () => {
+  if (scriptNode) scriptNode.disconnect();
+  if (micStream) micStream.getTracks().forEach((t) => t.stop());
+  if (micCtx && micCtx.state !== "closed") micCtx.close();
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "audio_end" }));
+  micMeterFill.style.width = "0%";
+  micStatusText.textContent = "Mic idle";
+  document.getElementById("btnStartMic").disabled = false;
+  document.getElementById("btnStopMic").disabled = true;
+});
+
+document.getElementById("btnInterrupt").addEventListener("click", () => {
+  clearAudioQueue();
+  activeModelBubble = null;
+  appendTranscript("barge", "Muted", "Cleared active AI audio playback.");
+});
+
+async function sendPromptText(text) {
+  if (!text) return;
+  activeUserBubble = null;
+  activeModelBubble = null;
+  appendTranscript("user", "Engineer", text);
+  ensurePlayCtx();
+  await connectWebSocket();
+  ws.send(JSON.stringify({ type: "text", text }));
+}
+
+document.getElementById("textForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = document.getElementById("textInput");
+  const text = input.value.trim();
+  input.value = "";
+  await sendPromptText(text);
+});
+
+document.querySelectorAll(".chip").forEach((chip) => {
+  chip.addEventListener("click", () => sendPromptText(chip.dataset.prompt));
+});
+
+document.getElementById("btnRunDemo").addEventListener("click", async () => {
+  setActiveStep(1);
+  appendTranscript("user", "Turn 1 (Hinglish + Noise)", "Bhai, Maharashtra SGP.32 IoT profiles download kyun fail ho rahe hain?");
+  const t0 = performance.now();
+  await loadLogs();
+  appendTrace({ tool: "query_es9_logs", tier: "TIER1_AUTO_READ", outcome: "SUCCESS", latency_ms: Math.round(performance.now() - t0), result: { circle: "Maharashtra", status: "FAILED" } });
+
+  setActiveStep(2);
+  appendTranscript("barge", "Turn 2 (Barge-In)", "Ruko — sirf Vendor X dikhao aur Karnataka template clone karke Brainpool curve stage karo.");
+  const diff = await stagePatch("KA_5G_SA_V3", "Maharashtra", "Vendor X", "brainpoolP256r1");
+  if (diff) {
+    appendTranscript("model", "Turn 3 (Spoken Read-Back)", `Staged ${diff.target_template_id} switching secp256r1 -> brainpoolP256r1. Enter L2 MFA PIN in Tab 2 to sign & verify.`);
+  }
+});
+
+["filterCircle", "filterVendor", "filterStatus"].forEach((id) => {
+  document.getElementById(id).addEventListener("change", loadLogs);
+});
+document.getElementById("btnRefreshLogs").addEventListener("click", loadLogs);
+
+loadHealth();
+loadLogs();
+loadTemplates();
+loadCerts();
+loadAudit();

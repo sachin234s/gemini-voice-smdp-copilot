@@ -10,8 +10,8 @@ Because a live GSMA SM-DP+ and hardware HSM are not running locally—and CI run
 |---|---|---|---|---|
 | **Unit (`tests/unit/`)** | Redactor, HITL diff-hash policy, CERT-In hash chain, TCA ASN.1 curve validator | None | `pytest tests/unit` | ≥ 95% |
 | **Integration (`tests/integration/`)** | SM-DP+/TCA SQLite simulator, ECDSA crypto vault, FastAPI ASGI routes, WebSocket voice relay + barge-in | None (in-process ASGI + temp SQLite + Fake Live Session) | `pytest tests/integration` | ≥ 90% |
-| **End-to-End (`tests/e2e/`)** | Full 4-turn noisy Bengaluru NOC workflow (WS audio -> tools -> exception -> Tier-3 MFA -> ES2+ release -> CERT-In audit verification) | None (full local stack) | `pytest tests/e2e` | Key critical path 100% |
-| **Live Smoke (`@pytest.mark.live_gemini`)** | Real `gemini-3.8-live` session streaming 16kHz PCM audio + tool calling | `GEMINI_API_KEY` | `GEMINI_API_KEY=... pytest -m live_gemini` | Pre-demo verification |
+| **End-to-End (`tests/e2e/`)** | Full 4-turn noisy Bengaluru NOC workflow (WS audio -> tools -> exception -> Tier-3 MFA -> ES2+ release -> post-patch ES9+ verification -> cert rotation -> CERT-In audit) | None (full local stack) | `pytest tests/e2e` | Key critical path 100% |
+| **Live Smoke (`@pytest.mark.live_gemini`)** | Real `gemini-3.8-live` (`v1beta`) session executing live `tool_call` and streaming post-tool audio/transcript | `GEMINI_API_KEY` (env or `.env`) | `pytest -m live_gemini -v` | Pre-demo verification |
 
 ---
 
@@ -48,4 +48,4 @@ Because a live GSMA SM-DP+ and hardware HSM are not running locally—and CI run
 1. **Turn 1 (Hinglish/Kanglish Query):** Simulated voice session triggers `query_es9_logs(circle="Maharashtra", vendor="Vendor X")`. Verify scrubbed logs returned and latency telemetry emitted.
 2. **Turn 2 (Mid-Sentence Barge-In + Correction):** Client sends interrupting audio -> `FakeLiveVoiceSession` emits `interrupted=True` -> relay sends `{"type": "barge_in"}` to clear audio buffer -> triggers `stage_profile_diff(source_template="KA_5G_SA_V3", target_circle="Maharashtra", target_vendor="Vendor X", curve="brainpoolP256r1")`.
 3. **Turn 3 (Exception Detection + Spoken Read-Back):** Verify `NIST P-256` -> `BrainpoolP256r1` diff is staged (`status="AWAITING_HITL_MFA"`) with deterministic `diff_sha256` and cannot be released via voice.
-4. **Turn 4 (Out-of-Band Tier-3 MFA Approval):** Client submits `POST /api/hitl/approve` with L2 MFA PIN -> receives single-use token -> executes release -> verifies ECDSA signature, `ES2+` state `RELEASED`, and intact CERT-In SHA-256 audit hash chain.
+4. **Turn 4 (Out-of-Band Tier-3 MFA Approval, Verification & Cert Rotation):** Client submits `POST /api/hitl/approve` with L2 MFA PIN -> receives single-use token -> executes release -> verifies ECDSA signature and `ES2+` state `RELEASED`. Next, runs `POST /api/smdp/verify-download` (confirming `SUCCESS` with `brainpoolP256r1`) and `POST /api/certs/vendor_x_euicc_signing_brainpool/rotate` (`180 days`), and verifies an intact CERT-In SHA-256 audit hash chain across all actions.

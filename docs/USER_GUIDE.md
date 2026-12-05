@@ -1,0 +1,71 @@
+# User Guide — RSPM Telecom NOC Workbench
+
+## 1. What This Application Does
+
+The **RSPM Telecom NOC Workbench** is a voice-driven operational co-pilot and eSIM provisioning console for **Indian Telecom NOC support engineers** and **Field IoT deployment engineers**.
+
+During a live eSIM outage (for example, `GSMA SGP.32` IoT or `SGP.22` consumer profile download failures), engineers normally waste time grepping raw `ES2+` / `ES9+` / `eIM` logs, checking HSM certificate expiry, editing `TCA v3.3` ASN.1 profile templates, and coordinating cryptographic signing.
+
+This application unifies the entire workflow into one safe workbench:
+1. **Speak or Type Naturally in Hinglish, Kanglish, or English:** Powered by **Gemini 3.8 Live** (`gemini-3.8-live`) over bidirectional `16kHz / 24kHz` native audio WebSockets.
+2. **Automatic DPDP PII & Key Redaction:** Subscriber identifiers (`IMSI`, `+91 MSISDN`, `ICCID`, `EID`) and SIM secrets (`Ki`, `OPc`) are deterministically scrubbed/tokenized **before** any log data reaches the AI model.
+3. **Interactive NOC Workbench (4 Operational Tabs):** Inspect live scrubbed failures, see root-cause diagnosis, clone & diff `TCA` templates in a sandbox, approve cryptographic signing out-of-band, verify the fix with a simulated `ES9+` download, rotate expiring certificates, and audit every action in a **CERT-In SHA-256 hash-chained log**.
+4. **3-Tier Human-in-the-Loop (HITL) Safety:** Voice commands can diagnose and stage sandbox changes, **never** sign or release live profiles without out-of-band L2 MFA PIN verification bound to the exact staged diff hash (`diff_sha256`).
+
+---
+
+## 2. Screen Overview
+
+- **Top Command Bar:**
+  - **WebSocket Status Dot:** Grey when offline, green when connected to Gemini Live.
+  - **Incident Status Pill (`INC-MH-811`):** Shows `ACTIVE OUTAGE (N Failed)` until a patched template passes verification download, then turns `RESOLVED (Verified)`.
+  - **Compliance & Telemetry Badges:** `asia-south1 • Zero-PII`, live `Audio Latency (ms)`, and clickable `CERT-In Chain: VERIFIED (N)`.
+- **4-Step Resolution Stepper:** Tracks live progress across `1. Diagnose ES9+ Failures` → `2. Stage TCA Curve Patch` → `3. Tier-3 L2 MFA Sign-Off` → `4. Verify ES9+ Download`.
+- **Left Column — Voice Co-Pilot:** Mic controls, live VU level meter, **Echo Guard** toggle, quick Hinglish/Kanglish prompt chips, text box, and clean conversational transcript.
+- **Right Workspace — 4 Interactive Tabs:**
+  1. `1. Production Logs & RCA`
+  2. `2. TCA Sandbox & Tier-3 MFA Gate`
+  3. `3. HSM Certs & CERT-In Audit`
+  4. `4. AI Tool Trace`
+
+---
+
+## 3. Step-by-Step: How to Resolve a Live Outage
+
+### Option A — Using Voice (`Start Live Mic`) or Text Prompts
+1. **Configure your API key** in `.env` (`GEMINI_API_KEY=...`) and open `http://127.0.0.1:8010`.
+2. **Check Echo Guard before clicking `Start Live Mic`:**
+   - **Using laptop speakers (no headphones):** Keep **`Echo Guard` CHECKED** (default). It pauses mic upload while Gemini speaks so Gemini does not hear its own voice and repeat itself.
+   - **Using headphones (for mid-sentence barge-in):** You can **uncheck `Echo Guard`** to interrupt Gemini mid-sentence.
+3. Click **`Start Live Mic`** (watch the green VU level bar respond to your voice) or click a **Quick NOC Prompt** chip / type into the input box:
+   - *Turn 1 (Diagnose):* `"Bhai, Maharashtra Vendor X ke ES9+ failures check karo"`  
+     Gemini calls `query_es9_logs`, inspects the scrubbed logs, identifies **Error `8.1.1`** (`Vendor X eUICC v4.2-IoT requires brainpoolP256r1`, whereas `MH_IOT_V2` uses `secp256r1`), and may automatically stage a fix or explain it aloud.
+   - *Turn 2 (Stage Sandbox Patch):* `"Karnataka KA_5G_SA_V3 template Maharashtra Vendor X ke liye brainpoolP256r1 pe stage karo"`  
+     Gemini calls `stage_profile_diff`, reads back the staged template (`MA_5G_IOT_VENDORX_V3`) and curve switch, and switches you to **Tab 2**.
+4. **Tier-3 Out-of-Band L2 MFA Sign-Off (Tab 2):**
+   - Review the **Side-by-Side Diff Table** (`secp256r1` → `brainpoolP256r1`, `Diff SHA-256`).
+   - Enter the L2 MFA PIN (default demo PIN: **`258096`**) and click **`Approve & Sign HSM`**.
+   - The backend verifies the PIN, checks that the staged diff hash was not tampered with, signs with `BrainpoolP256r1` ECDSA, and issues a simulated `ES2+` release order (`ES2_REL_...`).
+5. **Verify the Fix (`Run Post-Patch ES9+ Verification Download`):**
+   - Click **`Run Post-Patch ES9+ Verification Download`** inside the green release box (or test any template from the catalog).
+   - A simulated `ES9+/eIM` download runs against `MA_5G_IOT_VENDORX_V3`, records a **`SUCCESS`** entry in Tab 1, and flips the top incident pill to **`INC-MH-811 • RESOLVED (Verified)`**.
+
+### Option B — Using Direct UI Controls or Guided 4-Turn Demo (No Mic Needed)
+- Click **`Run Guided 4-Turn Demo`** at the top-right of the tabs bar, **or** use **`Stage Brainpool Patch →`** / **`Fix Curve →`** directly in **Tab 1**, then complete Step 4 (`258096`) and Step 5 above.
+
+---
+
+## 4. Managing Certificates & Audits (Tab 3)
+- **HSM / PKCS#12 Certificate Health:** View certificate alias, keystore (`HSM PKCS#11` or `PKCS#12`), ECC curve, and remaining days. When `vendor_x_euicc_signing_brainpool` shows a 48-hour rotation warning, click **`Rotate Certificate (+180d)`** to renew it for 180 days and record the rotation in the audit trail.
+- **CERT-In (2022) Audit Log:** Inspect every `TIER1`, `TIER2`, and `TIER3` action with IST timestamps and SHA-256 chain hashes.
+
+---
+
+## 5. Troubleshooting
+
+| Symptom | Cause & Fix |
+|---|---|
+| `GEMINI_API_KEY is not configured` in transcript | Copy `.env.example` to `.env`, set `GEMINI_API_KEY=...`, and restart `uvicorn`. |
+| Gemini repeats answers or cuts itself off | Enable **`Echo Guard`** when using laptop speakers, or wear headphones before unchecking it. |
+| `403 Invalid L2 MFA PIN` | Use the configured PIN (demo default is `258096`). |
+| `404` or old UI after updating files | Hard-refresh the browser (`Cmd+Shift+R` / `Ctrl+Shift+R`) to reload static JS/CSS. |

@@ -48,6 +48,12 @@ class HitlReleaseRequest(BaseModel):
     token_id: str | None = Field(default=None)
 
 
+class VerifyDownloadRequest(BaseModel):
+    """Request to run a simulated ES9+/eIM verification download against a template."""
+
+    template_id: str = Field(min_length=2, max_length=64)
+
+
 def _container(request: Request) -> AppContainer:
     return request.app.state.container  # type: ignore[no-any-return]
 
@@ -101,6 +107,54 @@ def get_certs(request: Request, vendor: str | None = None) -> dict[str, Any]:
     c = _container(request)
     certs = [cert.model_dump(mode="json") for cert in c.crypto.check_certificates(vendor=vendor)]
     return {"certificates": certs}
+
+
+@router.post("/api/certs/{cert_alias}/rotate")
+def rotate_cert(request: Request, cert_alias: str) -> dict[str, Any]:
+    """Simulate scheduling/completing PKCS#12 or HSM certificate rotation."""
+    c = _container(request)
+    try:
+        rotated = c.crypto.rotate_certificate(cert_alias)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    c.audit.append(
+        correlation_id=f"cert_{uuid.uuid4().hex[:8]}",
+        actor="noc_engineer",
+        tier=HitlTier.TIER1_AUTO_READ,
+        action="rotate_certificate",
+        outcome="ROTATED_180D",
+        details={"cert_alias": cert_alias, "days_remaining": rotated.days_remaining},
+    )
+    return {"certificate": rotated.model_dump(mode="json")}
+
+
+@router.post("/api/smdp/verify-download")
+def verify_smdp_download(request: Request, body: VerifyDownloadRequest) -> dict[str, Any]:
+    """Run a simulated ES9+/eIM download test to verify a fix on the eUICC."""
+    c = _container(request)
+    try:
+        tpl = c.tca.get_template(body.template_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    raw_entry = c.smdp.simulate_verification_download(tpl)
+    scrubbed = c.redactor.scrub_log_entry(raw_entry)
+    c.audit.append(
+        correlation_id=f"ver_{uuid.uuid4().hex[:8]}",
+        actor="noc_engineer",
+        tier=HitlTier.TIER1_AUTO_READ,
+        action="verify_es9_download",
+        outcome=scrubbed.status,
+        details={"template_id": tpl.template_id, "log_id": scrubbed.log_id},
+    )
+    return {"log": scrubbed.model_dump(mode="json")}
+
+
+@router.get("/api/staged")
+def list_staged(request: Request) -> dict[str, Any]:
+    """List all sandbox-staged and released TCA diffs."""
+    c = _container(request)
+    return {"staged_diffs": [d.model_dump(mode="json") for d in c.tca.list_staged_diffs()]}
 
 
 @router.post("/api/staged")

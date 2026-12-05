@@ -3,75 +3,235 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RSPM Voice NOC Co-Pilot — Team Dynamic Creators</title>
+  <title>RSPM Voice NOC Workbench — Team Dynamic Creators</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="dot" id="wsDot" title="Voice WebSocket Status"></span>
+      <span class="dot" id="wsDot" title="Gemini Live WebSocket Status"></span>
       <div>
-        <h1>RSPM Voice NOC Co-Pilot</h1>
-        <p class="sub">GSMA SGP.22/32 &amp; TCA v3.3 • Gemini 3.8 Live • Team Dynamic Creators</p>
+        <div class="brand-row">
+          <h1>RSPM Telecom NOC Workbench</h1>
+          <span class="incident-pill incident-open" id="incidentBadge">INC-MH-811 • Checking...</span>
+        </div>
+        <p class="sub">GSMA SGP.22/32 &amp; TCA v3.3 • Gemini 3.8 Live Co-Pilot • Team Dynamic Creators</p>
       </div>
     </div>
     <div class="badges">
       <span class="pill pill-india" id="regionBadge">asia-south1 • Zero-PII</span>
-      <span class="pill pill-latency" id="latencyBadge">Latency: -- ms</span>
-      <span class="pill pill-audit" id="auditBadge">CERT-In Chain: Checking...</span>
+      <span class="pill pill-latency" id="latencyBadge">Audio Latency: -- ms</span>
+      <button class="pill pill-audit pill-btn" id="auditBadge" title="Click to inspect CERT-In audit chain">CERT-In Chain: Checking...</button>
     </div>
   </header>
 
-  <main class="grid">
-    <!-- Left Pane: Gemini Live Voice Co-Pilot -->
-    <section class="panel panel-voice">
+  <section class="stepper-bar">
+    <div class="step active" id="step1"><span class="step-num">1</span> Diagnose ES9+ Failures</div>
+    <span class="step-sep">→</span>
+    <div class="step" id="step2"><span class="step-num">2</span> Stage TCA Curve Patch</div>
+    <span class="step-sep">→</span>
+    <div class="step" id="step3"><span class="step-num">3</span> Tier-3 L2 MFA Sign-Off</div>
+    <span class="step-sep">→</span>
+    <div class="step" id="step4"><span class="step-num">4</span> Verify ES9+ Download</div>
+  </section>
+
+  <main class="workspace">
+    <!-- Left Column: Voice & Command Co-Pilot -->
+    <aside class="panel panel-voice">
       <div class="panel-head">
-        <h2>1. Gemini Live Voice Co-Pilot</h2>
-        <span class="tag tag-warm">16/24kHz PCM WSS</span>
+        <h2>Voice Co-Pilot (Hinglish / Kanglish)</h2>
+        <span class="tag tag-warm" id="wsStateTag">Offline</span>
       </div>
-      <div class="controls">
-        <button id="btnStartMic" class="btn btn-primary">Start Live Mic</button>
-        <button id="btnStopMic" class="btn btn-secondary" disabled>Stop Mic</button>
-        <button id="btnDemoFlow" class="btn btn-outline">Simulate 4-Turn Demo</button>
+
+      <div class="mic-card">
+        <div class="controls">
+          <button id="btnStartMic" class="btn btn-primary">Start Live Mic</button>
+          <button id="btnStopMic" class="btn btn-secondary" disabled>Stop Mic</button>
+          <button id="btnInterrupt" class="btn btn-outline" title="Stop current AI audio playback">Mute AI</button>
+        </div>
+        <div class="meter-row">
+          <span class="meter-label" id="micStatusText">Mic idle</span>
+          <div class="meter-track"><div class="meter-fill" id="micMeterFill"></div></div>
+        </div>
+        <label class="echo-toggle" title="Keep ON when using laptop speakers to prevent Gemini from hearing itself and repeating answers. Uncheck when using headphones for mid-sentence barge-in.">
+          <input type="checkbox" id="echoGuardToggle" checked />
+          <span>Echo Guard (pause mic while AI speaks — laptop safe)</span>
+        </label>
       </div>
+
+      <div class="quick-chips">
+        <span class="chips-label">Quick NOC Prompts:</span>
+        <button class="chip" data-prompt="Bhai, Maharashtra Vendor X ke ES9+ failures check karo">Maharashtra failures check karo</button>
+        <button class="chip" data-prompt="Karnataka KA_5G_SA_V3 template Maharashtra Vendor X ke liye brainpoolP256r1 pe stage karo">Clone KA template → Brainpool</button>
+        <button class="chip" data-prompt="Vendor X HSM certificate expiry status check maadi">Cert expiry check maadi</button>
+      </div>
+
       <form id="textForm" class="text-form">
         <input
           id="textInput"
           type="text"
-          placeholder='Speak or type Hinglish/Kanglish, e.g. "Maharashtra SGP.32 logs check maadi"'
+          placeholder="Ask in Hinglish, Kanglish, or English..."
         />
         <button type="submit" class="btn btn-primary">Send</button>
       </form>
+
       <div id="transcriptLog" class="scroll-box"></div>
-    </section>
+    </aside>
 
-    <!-- Center Pane: Live Tool Execution Trace & Scrubbed Logs -->
-    <section class="panel panel-trace">
-      <div class="panel-head">
-        <h2>2. Agentic Tool Trace &amp; Scrubbed Logs</h2>
-        <span class="tag tag-sage">DPDP Zero-PII</span>
-      </div>
-      <div id="certSummary" class="cert-banner">Loading HSM/PKCS#12 cert status...</div>
-      <div id="toolTraceLog" class="scroll-box"></div>
-    </section>
-
-    <!-- Right Pane: TCA Sandbox Diff & Tier-3 Cryptographic HITL Gate -->
-    <section class="panel panel-hitl">
-      <div class="panel-head">
-        <h2>3. TCA Sandbox &amp; Tier-3 HITL Gate</h2>
-        <span class="tag tag-red" id="gateStatusTag">LOCKED</span>
-      </div>
-      <div id="stagedCard" class="staged-empty">
-        No TCA profile diff staged yet. Ask the agent to diagnose logs and clone/stage a template, or run the 4-Turn Demo.
-      </div>
-      <div id="mfaBox" class="mfa-box hidden">
-        <h3>Hard Out-of-Band L2 MFA Approval</h3>
-        <p class="mfa-warn">Voice execution of HSM (PKCS#11) signing is strictly blocked. Confirm staged diff SHA-256 and enter L2 MFA PIN:</p>
-        <div class="mfa-row">
-          <input id="mfaPinInput" type="password" placeholder="L2 MFA PIN (demo: 258096)" maxlength="16" />
-          <button id="btnApproveMfa" class="btn btn-danger">Approve &amp; Sign HSM</button>
+    <!-- Right 2/3 Workbench: Clear Interactive Operational Tabs -->
+    <section class="panel panel-workbench">
+      <div class="tabs-bar">
+        <div class="tabs">
+          <button class="tab active" data-tab="logs">1. Production Logs &amp; RCA</button>
+          <button class="tab" data-tab="tca">2. TCA Sandbox &amp; Tier-3 MFA Gate</button>
+          <button class="tab" data-tab="security">3. HSM Certs &amp; CERT-In Audit</button>
+          <button class="tab" data-tab="trace">4. AI Tool Trace <span class="count-badge" id="traceCount">0</span></button>
         </div>
-        <div id="releaseResult" class="release-box hidden"></div>
+        <button class="btn btn-outline btn-sm" id="btnRunDemo">Run Guided 4-Turn Demo</button>
+      </div>
+
+      <!-- TAB 1: Production Logs & RCA -->
+      <div class="tab-pane active" id="tab-logs">
+        <div class="rca-callout" id="rcaCallout">
+          <div>
+            <strong>Active Outage Diagnosis:</strong> Loading live ES9+/eIM telemetry...
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <label>Circle:
+            <select id="filterCircle">
+              <option value="">All Circles</option>
+              <option value="Maharashtra" selected>Maharashtra</option>
+              <option value="Karnataka">Karnataka</option>
+            </select>
+          </label>
+          <label>Vendor:
+            <select id="filterVendor">
+              <option value="">All Vendors</option>
+              <option value="Vendor X">Vendor X</option>
+              <option value="Thales">Thales</option>
+              <option value="G+D">G+D</option>
+            </select>
+          </label>
+          <label>Status:
+            <select id="filterStatus">
+              <option value="">All Statuses</option>
+              <option value="FAILED">FAILED Only</option>
+              <option value="SUCCESS">SUCCESS Only</option>
+            </select>
+          </label>
+          <button class="btn btn-secondary btn-sm" id="btnRefreshLogs">Refresh Logs</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time (IST)</th>
+                <th>Interface / Mode</th>
+                <th>Circle / Vendor</th>
+                <th>Template</th>
+                <th>Status</th>
+                <th>Scrubbed Diagnostic Detail (DPDP Zero-PII)</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="logsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 2: TCA Sandbox & Tier-3 HITL Gate -->
+      <div class="tab-pane" id="tab-tca">
+        <div class="tca-grid">
+          <div class="subcard">
+            <h3>Sandbox TCA Template Customizer</h3>
+            <p class="hint">Clone a working template and adjust regional/vendor ECC parameters in an isolated sandbox before requesting Tier-3 HSM signing.</p>
+            <form id="stageForm" class="form-grid">
+              <label>Source Template
+                <select id="srcTemplateSelect"></select>
+              </label>
+              <label>Target Circle
+                <input id="targetCircleInput" type="text" value="Maharashtra" required />
+              </label>
+              <label>Target eUICC Vendor
+                <input id="targetVendorInput" type="text" value="Vendor X" required />
+              </label>
+              <label>ECC Curve (GSMA SAS-SM)
+                <select id="targetCurveSelect">
+                  <option value="brainpoolP256r1" selected>brainpoolP256r1 (Vendor X Required)</option>
+                  <option value="secp256r1">secp256r1 (NIST P-256)</option>
+                </select>
+              </label>
+              <button type="submit" class="btn btn-primary full-span">Stage Patch in Sandbox (Tier 2)</button>
+            </form>
+
+            <h4 class="subhead">Registered TCA v3.3 Templates</h4>
+            <div id="templateCatalog" class="catalog-list"></div>
+          </div>
+
+          <div class="subcard">
+            <div class="subcard-head">
+              <h3>Staged Diff &amp; Tier-3 Cryptographic Gate</h3>
+              <span class="tag tag-red" id="gateStatusTag">NO PATCH STAGED</span>
+            </div>
+
+            <div id="stagedCard" class="staged-empty">
+              Stage a template patch on the left (or via voice command) to inspect the ASN.1 side-by-side diff and unlock Tier-3 HSM signing.
+            </div>
+
+            <div id="mfaBox" class="mfa-box hidden">
+              <h4>Hard Out-of-Band L2 MFA Sign-Off</h4>
+              <p class="mfa-warn">Voice execution of HSM (PKCS#11) signing is blocked by policy. Verify the diff SHA-256 above and enter your L2 MFA PIN:</p>
+              <div class="mfa-row">
+                <input id="mfaPinInput" type="password" placeholder="L2 MFA PIN (demo: 258096)" maxlength="16" />
+                <button id="btnApproveMfa" class="btn btn-danger">Approve &amp; Sign HSM</button>
+              </div>
+              <div id="releaseResult" class="release-box hidden"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: HSM Certs & CERT-In Audit Trail -->
+      <div class="tab-pane" id="tab-security">
+        <div class="subcard">
+          <div class="subcard-head">
+            <h3>HSM (PKCS#11) &amp; PKCS#12 Certificate Health</h3>
+            <span class="tag tag-sage">GSMA CI mTLS</span>
+          </div>
+          <div id="certsGrid" class="certs-grid"></div>
+        </div>
+
+        <div class="subcard mt-12">
+          <div class="subcard-head">
+            <h3>CERT-In (2022) Tamper-Evident Audit Log</h3>
+            <span class="tag tag-sage" id="auditIntegrityTag">SHA-256 Chain: VERIFIED</span>
+          </div>
+          <div class="table-wrap small-table">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Seq</th>
+                  <th>IST Timestamp</th>
+                  <th>Tier</th>
+                  <th>Actor</th>
+                  <th>Action</th>
+                  <th>Outcome</th>
+                  <th>Entry SHA-256</th>
+                </tr>
+              </thead>
+              <tbody id="auditTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: AI Tool Trace -->
+      <div class="tab-pane" id="tab-trace">
+        <p class="hint">Real-time trace of Gemini Live function calls, latency (ms), and DPDP-scrubbed payloads.</p>
+        <div id="toolTraceLog" class="scroll-box"></div>
       </div>
     </section>
   </main>
