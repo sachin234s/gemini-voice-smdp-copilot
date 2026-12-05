@@ -68,6 +68,8 @@ chmod +x scripts/deploy_cloud_run.sh
 ./scripts/deploy_cloud_run.sh "<YOUR_GCP_PROJECT_ID>" asia-south1
 ```
 
+*(Note: When prompted for `GEMINI_API_KEY` and your custom `L2 MFA PIN`, `read -rsp` hides characters while you paste/type so secrets never appear in Cloud Shell history or recordings—just paste/type and press **Enter**.)*
+
 Or run the equivalent manual `gcloud` commands:
 
 ```bash

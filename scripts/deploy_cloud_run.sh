@@ -41,7 +41,7 @@ if [[ ${#MFA_PIN} -lt 4 ]]; then
   exit 1
 fi
 
-MFA_HASH="$(PYTHONPATH=src L2_MFA_PIN_VAL="$MFA_PIN" python3 -c 'import os; from rspm_voice_noc.config import hash_mfa_pin; print(hash_mfa_pin(os.environ["L2_MFA_PIN_VAL"]))')"
+MFA_HASH="$(L2_MFA_PIN_VAL="$MFA_PIN" python3 -c 'import hashlib, os; salt = "rspm-noc-l2-salt-v1"; d = hashlib.pbkdf2_hmac("sha256", os.environ["L2_MFA_PIN_VAL"].encode("utf-8"), salt.encode("utf-8"), 100_000); print(f"{salt}${d.hex()}")')"
 HMAC_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
 
 gcloud config set project "$PROJECT_ID" >/dev/null
