@@ -30,6 +30,34 @@ let activeModelBubble = null;
 let traceTotal = 0;
 let wasSpeaking = false;
 let silenceTimer = null;
+let geminiConfigured = false;
+
+const MAX_TRANSCRIPT_NODES = 120;
+const MAX_TRACE_NODES = 100;
+const MAX_LOG_ROWS = 50;
+
+function pruneChildNodes(container, maxCount, removeOldestFromTop = true) {
+  while (container.children.length > maxCount) {
+    const target = removeOldestFromTop ? container.firstElementChild : container.lastElementChild;
+    if (!target) break;
+    target.remove();
+  }
+}
+
+async function fetchJsonSafe(url, options = {}) {
+  const res = await fetch(url, options);
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = {};
+  }
+  if (res.status === 429) {
+    const retry = res.headers.get("Retry-After") || "few";
+    appendTranscript("error", "Rate Limit", data.detail || `Too many requests — retry in ${retry}s.`);
+  }
+  return { ok: res.ok, status: res.status, data };
+}
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -59,6 +87,7 @@ function appendTranscript(kind, label, text) {
   div.className = `msg ${kind}`;
   div.innerHTML = `<strong>${escapeHtml(label)}:</strong> <span class="msg-text">${escapeHtml(text)}</span>`;
   transcriptLog.appendChild(div);
+  pruneChildNodes(transcriptLog, MAX_TRANSCRIPT_NODES, true);
   transcriptLog.scrollTop = transcriptLog.scrollHeight;
   return div;
 }
@@ -93,6 +122,7 @@ function appendTrace(trace) {
     <pre>${escapeHtml(JSON.stringify(trace.result, null, 2))}</pre>
   `;
   toolTraceLog.prepend(div);
+  pruneChildNodes(toolTraceLog, MAX_TRACE_NODES, false);
   if (trace.staged_diff) {
     renderStagedDiff(trace.staged_diff);
     switchTab("tca");
@@ -125,18 +155,37 @@ function renderStagedDiff(diff) {
   if (!released) {
     releaseResult.classList.add("hidden");
     gateStatusTag.textContent = "AWAITING L2 MFA";
-    gateStatusTag.className = "tag tag-red";
+    gateStatusTag.className = "tag tag-red has-tooltip";
     setActiveStep(3);
   } else {
     gateStatusTag.textContent = "RELEASED (MFA VERIFIED)";
-    gateStatusTag.className = "tag tag-unlocked";
+    gateStatusTag.className = "tag tag-unlocked has-tooltip";
+  }
+}
+
+function updateStandbyTag() {
+  wsDot.classList.remove("live");
+  if (geminiConfigured) {
+    wsStateTag.textContent = "Ready (Standby)";
+    wsStateTag.className = "tag tag-sage has-tooltip";
+    wsStateTag.dataset.tooltip =
+      "Gemini 3.8 Live API key is configured. WebSocket /ws/voice stays in standby until you click 'Start Live Mic' or send a prompt, saving idle session quota.";
+  } else {
+    wsStateTag.textContent = "No API Key";
+    wsStateTag.className = "tag tag-amber has-tooltip";
+    wsStateTag.dataset.tooltip =
+      "GEMINI_API_KEY is not set in .env. Add a key to enable live voice, or use 'Run Guided 4-Turn Demo' and Tabs 1-3 offline.";
   }
 }
 
 async function loadHealth() {
-  const res = await fetch("/health");
-  const h = await res.json();
+  const { ok, data: h } = await fetchJsonSafe("/health");
+  if (!ok) return;
+  geminiConfigured = Boolean(h.gemini_configured);
   document.getElementById("regionBadge").textContent = `${h.gcp_region} • Zero-PII (${h.rspm_mode})`;
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    updateStandbyTag();
+  }
 }
 
 async function loadLogs() {
@@ -148,22 +197,22 @@ async function loadLogs() {
   if (vendor) qs.set("vendor", vendor);
   if (status) qs.set("status", status);
 
-  const res = await fetch(`/api/logs?${qs.toString()}`);
-  const data = await res.json();
-  const logs = data.logs || [];
+  const { ok, data } = await fetchJsonSafe(`/api/logs?${qs.toString()}`);
+  if (!ok) return;
+  const logs = (data.logs || []).slice(0, MAX_LOG_ROWS);
 
   const failedMh = logs.filter((l) => l.status === "FAILED" && l.circle === "Maharashtra");
   const verifiedPass = logs.some((l) => l.log_id.startsWith("es9_ver_") && l.status === "SUCCESS");
 
   if (verifiedPass) {
     incidentBadge.textContent = "INC-MH-811 • RESOLVED (Verified)";
-    incidentBadge.className = "incident-pill incident-resolved";
+    incidentBadge.className = "incident-pill incident-resolved has-tooltip tooltip-left";
     rcaCallout.className = "rca-callout resolved";
     rcaCallout.innerHTML = `<div><strong>Fix Verified on ES9+ Simulator:</strong> Patched template <code>${escapeHtml(currentReleasedTemplateId || "MA_5G_IOT_VENDORX_V3")}</code> succeeded with <code>brainpoolP256r1</code> over GSMA CI mTLS.</div>`;
     setActiveStep(5);
   } else if (failedMh.length > 0) {
     incidentBadge.textContent = `INC-MH-811 • ACTIVE OUTAGE (${failedMh.length} Failed)`;
-    incidentBadge.className = "incident-pill incident-open";
+    incidentBadge.className = "incident-pill incident-open has-tooltip tooltip-left";
     rcaCallout.className = "rca-callout";
     rcaCallout.innerHTML = `
       <div><strong>Root Cause (Error 8.1.1):</strong> Vendor X eUICC OS <code>v4.2-IoT</code> rejects <code>secp256r1</code> on <code>MH_IOT_V2</code> and requires <code>brainpoolP256r1</code>.</div>
@@ -252,7 +301,8 @@ async function loadCerts() {
 
   document.querySelectorAll(".btn-rotate-cert").forEach((b) => {
     b.addEventListener("click", async () => {
-      await fetch(`/api/certs/${encodeURIComponent(b.dataset.alias)}/rotate`, { method: "POST" });
+      const { ok } = await fetchJsonSafe(`/api/certs/${encodeURIComponent(b.dataset.alias)}/rotate`, { method: "POST" });
+      if (!ok) return;
       await loadCerts();
       await loadAudit();
     });
@@ -260,11 +310,13 @@ async function loadCerts() {
 }
 
 async function loadAudit() {
-  const res = await fetch("/api/audit?limit=25");
-  const data = await res.json();
+  const { ok, data } = await fetchJsonSafe("/api/audit?limit=25");
+  if (!ok) return;
   const label = data.chain_valid ? "VERIFIED" : "BROKEN";
-  auditBadge.textContent = `CERT-In Chain: ${label} (${data.count})`;
-  auditIntegrityTag.textContent = `SHA-256 Chain: ${label}`;
+  const total = data.total_records ?? data.count;
+  auditBadge.textContent = `CERT-In Chain: ${label} (${total})`;
+  auditBadge.dataset.tooltip = `CERT-In (2022) Hash-Chain Status: Verifies SHA-256 tamper-evident prev_hash linkage across append-only UTC+IST audit logs in certin_audit.sqlite. Total chained records: ${total} (showing latest ${data.count}). Click to inspect Tab 3 Audit Log.`;
+  auditIntegrityTag.textContent = `SHA-256 Chain: ${label} (${total} total)`;
   document.getElementById("auditTableBody").innerHTML = (data.records || [])
     .slice()
     .reverse()
@@ -285,7 +337,7 @@ async function loadAudit() {
 
 async function stagePatch(sourceId, circle, vendor, curve) {
   const t0 = performance.now();
-  const res = await fetch("/api/staged", {
+  const { ok, data } = await fetchJsonSafe("/api/staged", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -295,8 +347,7 @@ async function stagePatch(sourceId, circle, vendor, curve) {
       target_curve: curve,
     }),
   });
-  const data = await res.json();
-  if (!res.ok) {
+  if (!ok) {
     appendTranscript("error", "Staging", data.detail || "Failed to stage patch");
     return null;
   }
@@ -313,13 +364,12 @@ async function quickStagePatch(circle = "Maharashtra", vendor = "Vendor X") {
 }
 
 async function runVerificationDownload(templateId) {
-  const res = await fetch("/api/smdp/verify-download", {
+  const { ok, data } = await fetchJsonSafe("/api/smdp/verify-download", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ template_id: templateId }),
   });
-  const data = await res.json();
-  if (res.ok) {
+  if (ok && data.log) {
     appendTranscript(
       data.log.status === "SUCCESS" ? "model" : "error",
       "ES9+ Verification",
@@ -344,19 +394,18 @@ document.getElementById("stageForm").addEventListener("submit", async (e) => {
 document.getElementById("btnApproveMfa").addEventListener("click", async () => {
   if (!currentStagingId) return;
   const pin = document.getElementById("mfaPinInput").value.trim();
-  const res = await fetch("/api/hitl/approve", {
+  const { ok, data } = await fetchJsonSafe("/api/hitl/approve", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ staging_id: currentStagingId, mfa_pin: pin, execute_immediately: true }),
   });
-  const data = await res.json();
-  if (!res.ok) {
+  if (!ok) {
     appendTranscript("error", "Tier-3 MFA", data.detail || "MFA denied");
     return;
   }
   currentReleasedTemplateId = data.release.target_template_id;
   gateStatusTag.textContent = "RELEASED (MFA VERIFIED)";
-  gateStatusTag.className = "tag tag-unlocked";
+  gateStatusTag.className = "tag tag-unlocked has-tooltip";
   const statusEl = document.getElementById("stagedStatusCode");
   if (statusEl) statusEl.textContent = "RELEASED";
   setActiveStep(4);
@@ -435,18 +484,23 @@ function connectWebSocket() {
   return new Promise((resolve, reject) => {
     if (ws && ws.readyState === WebSocket.OPEN) return resolve(ws);
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    wsStateTag.textContent = "Connecting...";
+    wsStateTag.className = "tag tag-amber has-tooltip";
     ws = new WebSocket(`${proto}//${location.host}/ws/voice`);
     ws.onopen = () => {
       wsDot.classList.add("live");
       wsStateTag.textContent = "Live WSS";
-      wsStateTag.className = "tag tag-sage";
+      wsStateTag.className = "tag tag-sage has-tooltip";
+      wsStateTag.dataset.tooltip =
+        "Active bidirectional WebSocket (/ws/voice) streaming 16kHz/24kHz PCM and tool calls with Gemini 3.8 Live.";
       resolve(ws);
     };
-    ws.onerror = (e) => reject(e);
+    ws.onerror = (e) => {
+      updateStandbyTag();
+      reject(e);
+    };
     ws.onclose = () => {
-      wsDot.classList.remove("live");
-      wsStateTag.textContent = "Offline";
-      wsStateTag.className = "tag tag-warm";
+      updateStandbyTag();
     };
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data);

@@ -8,11 +8,20 @@ from typing import Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from rspm_voice_noc.adapters.container import AppContainer
 from rspm_voice_noc.api.routes import router
 from rspm_voice_noc.config import Settings, get_settings
+from rspm_voice_noc.security.rate_limiter import SlidingWindowRateLimiter
+
+
+def _add_security_headers(response: Response) -> Response:
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
 
 
 def create_app(
@@ -32,6 +41,7 @@ def create_app(
     )
     app.state.container = resolved_container
     app.state.live_session_factory = live_session_factory
+    app.state.rate_limiter = SlidingWindowRateLimiter()
 
     app.add_middleware(
         CORSMiddleware,
@@ -42,15 +52,45 @@ def create_app(
     )
 
     @app.middleware("http")
-    async def security_headers_middleware(
+    async def security_and_rate_limit_middleware(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        path = request.url.path
+        if path.startswith("/api/"):
+            bucket = "write_mfa" if request.method != "GET" else "read"
+            limit = (
+                resolved_settings.rate_limit_write_per_min
+                if bucket == "write_mfa"
+                else resolved_settings.rate_limit_read_per_min
+            )
+            forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+            client_key = forwarded or (request.client.host if request.client else "unknown")
+            decision = app.state.rate_limiter.check(client_key, bucket=bucket, limit=limit)
+            if not decision.allowed:
+                denied = JSONResponse(
+                    status_code=429,
+                    content={
+                        "detail": (
+                            f"Rate limit exceeded for {bucket} traffic. "
+                            f"Retry in {decision.retry_after_seconds}s."
+                        ),
+                        "bucket": bucket,
+                    },
+                    headers={
+                        "Retry-After": str(decision.retry_after_seconds),
+                        "X-RateLimit-Limit": str(decision.limit),
+                        "X-RateLimit-Remaining": "0",
+                    },
+                )
+                return _add_security_headers(denied)
+            response = await call_next(request)
+            response.headers["X-RateLimit-Limit"] = str(decision.limit)
+            response.headers["X-RateLimit-Remaining"] = str(decision.remaining)
+            return _add_security_headers(response)
+
         response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        return response
+        return _add_security_headers(response)
 
     app.include_router(router)
 

@@ -16,12 +16,15 @@ This application unifies the entire workflow into one safe workbench:
 
 ## 2. Screen Overview
 
-- **Top Command Bar:**
-  - **WebSocket Status Dot:** Grey when offline, green when connected to Gemini Live.
+- **Top Command Bar (Hover any pill for full explanation):**
+  - **WebSocket Status Dot:** Grey in standby (connects on-demand when mic/prompt starts); glowing green during an active Gemini Live audio session.
   - **Incident Status Pill (`INC-MH-811`):** Shows `ACTIVE OUTAGE (N Failed)` until a patched template passes verification download, then turns `RESOLVED (Verified)`.
-  - **Compliance & Telemetry Badges:** `asia-south1 • Zero-PII`, live `Audio Latency (ms)`, and clickable `CERT-In Chain: VERIFIED (N)`.
+  - **Compliance & Telemetry Badges (Hover any badge for details):**
+    - `asia-south1 • Zero-PII (simulator)`: Indicates the Indian GCP data-residency region (`asia-south1` / Mumbai), active deterministic PII/key scrubbing (`IMSI`, `ICCID`, `EID`, `MSISDN`, `Ki`), and active runtime mode (`simulator` vs `production`).
+    - `Audio Latency: -- ms`: Live round-trip time from end of your voice/text turn to the first Gemini 3.8 Live spoken audio chunk arriving back (`-- ms` until a live voice turn completes).
+    - `CERT-In Chain: VERIFIED (N)`: Live SHA-256 hash-chain integrity check across all `N` append-only UTC+IST audit events in `certin_audit.sqlite`; click to jump directly to **Tab 3**.
 - **4-Step Resolution Stepper:** Tracks live progress across `1. Diagnose ES9+ Failures` → `2. Stage TCA Curve Patch` → `3. Tier-3 L2 MFA Sign-Off` → `4. Verify ES9+ Download`.
-- **Left Column — Voice Co-Pilot:** Mic controls, live VU level meter, **Echo Guard** toggle, quick Hinglish/Kanglish prompt chips, text box, and clean conversational transcript.
+- **Left Column — Voice Co-Pilot:** Status pill (**`Ready (Standby)`** when API key is configured and awaiting mic/prompt, switching to **`Connecting...`** → **`Live WSS`** during streaming, or **`No API Key`** if `.env` lacks a key), mic controls, live VU level meter, **Echo Guard** toggle, quick Hinglish/Kanglish prompt chips, text box, and clean conversational transcript (hover badges, buttons, steps, and tabs anytime for quick guidance).
 - **Right Workspace — 4 Interactive Tabs:**
   1. `1. Production Logs & RCA`
   2. `2. TCA Sandbox & Tier-3 MFA Gate`
@@ -68,4 +71,5 @@ This application unifies the entire workflow into one safe workbench:
 | `GEMINI_API_KEY is not configured` in transcript | Copy `.env.example` to `.env`, set `GEMINI_API_KEY=...`, and restart `uvicorn`. |
 | Gemini repeats answers or cuts itself off | Enable **`Echo Guard`** when using laptop speakers, or wear headphones before unchecking it. |
 | `403 Invalid L2 MFA PIN` | Use the configured PIN (demo default is `258096`). |
+| `429 Rate Limit` message | Slow down rapid retries (`120/min` read, `30/min` write/MFA cap) and wait for `Retry-After`. |
 | `404` or old UI after updating files | Hard-refresh the browser (`Cmd+Shift+R` / `Ctrl+Shift+R`) to reload static JS/CSS. |

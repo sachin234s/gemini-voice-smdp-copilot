@@ -74,10 +74,43 @@ body {
 .pill-latency { color: var(--sage); background: var(--sage-soft); border-color: #bfe0cf; }
 .pill-audit { color: var(--amber); background: var(--amber-soft); border-color: #f3d7a4; }
 
+.has-tooltip { position: relative; }
+.has-tooltip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.has-tooltip::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  width: 300px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #261f1b;
+  color: #fffdf9;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+  box-shadow: 0 10px 24px rgba(38, 31, 27, 0.24);
+  border: 1px solid #4a3d35;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  z-index: 100;
+  white-space: normal;
+}
+.has-tooltip:hover::after,
+.has-tooltip:focus-visible::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+.tooltip-left::after { left: 0; right: auto; }
+.tooltip-narrow::after { width: 245px; }
+
 .stepper-bar {
   display: flex; align-items: center; gap: 8px; padding: 8px 22px;
   background: #f5efe3; border-bottom: 1px solid var(--border);
-  overflow-x: auto; font-size: 12px;
+  flex-wrap: wrap; overflow: visible; font-size: 12px;
 }
 .step {
   display: flex; align-items: center; gap: 6px; padding: 4px 10px;

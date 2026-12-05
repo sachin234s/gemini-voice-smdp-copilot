@@ -31,6 +31,10 @@ class CertInHashChainAuditLogger:
 
     def _init_schema(self) -> None:
         with self._lock:
+            if self._db_path != ":memory:":
+                self._conn.execute("PRAGMA journal_mode=WAL")
+                self._conn.execute("PRAGMA synchronous=NORMAL")
+            self._conn.execute("PRAGMA busy_timeout=5000")
             self._conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS certin_audit_log (
@@ -47,6 +51,12 @@ class CertInHashChainAuditLogger:
                     prev_hash TEXT NOT NULL,
                     entry_hash TEXT NOT NULL
                 )
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_certin_corr
+                ON certin_audit_log (correlation_id, seq DESC)
                 """
             )
             self._conn.commit()
@@ -152,7 +162,8 @@ class CertInHashChainAuditLogger:
         )
 
     def list_records(self, limit: int = 100) -> list[CertInAuditRecord]:
-        """Return recent audit records in chronological order."""
+        """Return recent audit records in chronological order (bounded to <= 200)."""
+        bounded_limit = max(1, min(int(limit), 200))
         with self._lock:
             rows = self._conn.execute(
                 """
@@ -160,7 +171,7 @@ class CertInHashChainAuditLogger:
                     SELECT * FROM certin_audit_log ORDER BY seq DESC LIMIT ?
                 ) ORDER BY seq ASC
                 """,
-                (limit,),
+                (bounded_limit,),
             ).fetchall()
         return [
             CertInAuditRecord(
@@ -180,30 +191,38 @@ class CertInHashChainAuditLogger:
             for r in rows
         ]
 
-    def verify_chain(self) -> bool:
-        """Verify every record's prev_hash linkage and SHA-256 digest."""
+    def count_records(self) -> int:
+        """Return total number of audit records stored in the chain."""
         with self._lock:
-            rows = self._conn.execute(
-                "SELECT * FROM certin_audit_log ORDER BY seq ASC"
-            ).fetchall()
+            row = self._conn.execute("SELECT COUNT(*) AS cnt FROM certin_audit_log").fetchone()
+            return int(row["cnt"]) if row is not None else 0
+
+    def verify_chain(self, batch_size: int = 500) -> bool:
+        """Stream records in batches to verify prev_hash linkage & SHA-256 digests in O(1) RAM."""
         expected_prev = GENESIS_HASH
-        for r in rows:
-            if str(r["prev_hash"]) != expected_prev:
-                return False
-            recomputed = self._compute_hash(
-                prev_hash=expected_prev,
-                event_id=str(r["event_id"]),
-                timestamp_utc=str(r["timestamp_utc"]),
-                correlation_id=str(r["correlation_id"]),
-                actor=str(r["actor"]),
-                tier=str(r["tier"]),
-                action=str(r["action"]),
-                outcome=str(r["outcome"]),
-                details_json=str(r["details_json"]),
-            )
-            if recomputed != str(r["entry_hash"]):
-                return False
-            expected_prev = str(r["entry_hash"])
+        with self._lock:
+            cur = self._conn.execute("SELECT * FROM certin_audit_log ORDER BY seq ASC")
+            while True:
+                rows = cur.fetchmany(batch_size)
+                if not rows:
+                    break
+                for r in rows:
+                    if str(r["prev_hash"]) != expected_prev:
+                        return False
+                    recomputed = self._compute_hash(
+                        prev_hash=expected_prev,
+                        event_id=str(r["event_id"]),
+                        timestamp_utc=str(r["timestamp_utc"]),
+                        correlation_id=str(r["correlation_id"]),
+                        actor=str(r["actor"]),
+                        tier=str(r["tier"]),
+                        action=str(r["action"]),
+                        outcome=str(r["outcome"]),
+                        details_json=str(r["details_json"]),
+                    )
+                    if recomputed != str(r["entry_hash"]):
+                        return False
+                    expected_prev = str(r["entry_hash"])
         return True
 
     def close(self) -> None:

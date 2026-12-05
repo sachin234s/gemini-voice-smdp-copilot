@@ -44,7 +44,10 @@ class AppContainer:
 
         return cls(
             settings=settings,
-            smdp=SimulatorSmdpAdapter(smdp_db),
+            smdp=SimulatorSmdpAdapter(
+                smdp_db,
+                cache_ttl_seconds=settings.log_cache_ttl_seconds,
+            ),
             tca=TcaTemplateEngine(),
             crypto=LocalCryptoVaultAdapter(),
             audit=CertInHashChainAuditLogger(audit_db),

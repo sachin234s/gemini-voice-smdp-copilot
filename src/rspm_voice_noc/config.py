@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     hitl_token_ttl_seconds: int = Field(default=120, ge=15, le=600)
     audit_hmac_secret: str = Field(default_factory=lambda: secrets.token_hex(32))
     allowed_origins: str = Field(default="http://127.0.0.1:8000,http://localhost:8000")
+    rate_limit_read_per_min: int = Field(default=120, ge=5, le=10000)
+    rate_limit_write_per_min: int = Field(default=30, ge=2, le=5000)
+    log_cache_ttl_seconds: float = Field(default=5.0, ge=0.0, le=300.0)
 
     def resolved_mfa_pin_hash(self) -> str:
         """Return configured PBKDF2 PIN hash, or demo default ('258096') in simulator mode."""

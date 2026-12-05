@@ -8,24 +8,36 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from rspm_voice_noc.adapters.cache import BoundedTtlCache
 from rspm_voice_noc.domain.models import EccCurve, EsLogEntry, SgpMode, TcaTemplate
+
+MAX_QUERY_LOG_LIMIT = 100
 
 
 class SimulatorSmdpAdapter:
     """Simulates SM-DP+ transaction logs and ES2+ release orders without a live core."""
 
-    def __init__(self, db_path: Path | str) -> None:
+    def __init__(self, db_path: Path | str, cache_ttl_seconds: float = 5.0) -> None:
         self._db_path = str(db_path)
         if self._db_path != ":memory:":
             Path(self._db_path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(self._db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        self._log_cache: BoundedTtlCache[list[EsLogEntry]] = BoundedTtlCache(
+            maxsize=128,
+            ttl_seconds=cache_ttl_seconds,
+        )
+        self._cache_enabled = cache_ttl_seconds > 0
         self._init_schema()
         self._seed_if_empty()
 
     def _init_schema(self) -> None:
         with self._lock:
+            if self._db_path != ":memory:":
+                self._conn.execute("PRAGMA journal_mode=WAL")
+                self._conn.execute("PRAGMA synchronous=NORMAL")
+            self._conn.execute("PRAGMA busy_timeout=5000")
             self._conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS es_transaction_logs (
@@ -42,6 +54,18 @@ class SimulatorSmdpAdapter:
                     subscriber_ref TEXT NOT NULL,
                     template_id TEXT NOT NULL
                 )
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_es_logs_ts
+                ON es_transaction_logs (timestamp_utc DESC)
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_es_logs_filter
+                ON es_transaction_logs (status, circle, vendor, timestamp_utc DESC)
                 """
             )
             self._conn.execute(
@@ -162,6 +186,7 @@ class SimulatorSmdpAdapter:
                 ),
             )
             self._conn.commit()
+        self._log_cache.invalidate_all()
 
     def query_logs(
         self,
@@ -170,7 +195,17 @@ class SimulatorSmdpAdapter:
         status: str | None = None,
         limit: int = 20,
     ) -> list[EsLogEntry]:
-        """Query ES2+/ES9+/eIM logs with optional case-insensitive filters."""
+        """Query ES2+/ES9+/eIM logs with bounded limit, cache, and case-insensitive filters."""
+        bounded_limit = max(1, min(int(limit), MAX_QUERY_LOG_LIMIT))
+        cache_key = (
+            f"{(circle or '').strip().lower()}|{(vendor or '').strip().lower()}|"
+            f"{(status or '').strip().lower()}|{bounded_limit}"
+        )
+        if self._cache_enabled:
+            cached = self._log_cache.get(cache_key)
+            if cached is not None:
+                return list(cached)
+
         clauses: list[str] = []
         params: list[str | int] = []
         if circle:
@@ -188,12 +223,12 @@ class SimulatorSmdpAdapter:
             f"SELECT * FROM es_transaction_logs {where_sql} "  # noqa: S608
             "ORDER BY timestamp_utc DESC LIMIT ?"
         )
-        params.append(limit)
+        params.append(bounded_limit)
 
         with self._lock:
             rows = self._conn.execute(sql, params).fetchall()
 
-        return [
+        entries = [
             EsLogEntry(
                 log_id=str(r["log_id"]),
                 timestamp_utc=datetime.fromisoformat(str(r["timestamp_utc"])),
@@ -210,6 +245,9 @@ class SimulatorSmdpAdapter:
             )
             for r in rows
         ]
+        if self._cache_enabled:
+            self._log_cache.set(cache_key, entries)
+        return list(entries)
 
     def release_profile_order(self, staging_id: str, target_template_id: str) -> str:
         """Record a simulated ES2+ ReleaseProfile order and return its order ID."""

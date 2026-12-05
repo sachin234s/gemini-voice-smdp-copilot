@@ -9,30 +9,54 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="dot" id="wsDot" title="Gemini Live WebSocket Status"></span>
+      <span
+        class="dot has-tooltip tooltip-left tooltip-narrow"
+        id="wsDot"
+        tabindex="0"
+        data-tooltip="Voice WebSocket Indicator: Grey = Standby (ready, connects when mic/prompt starts). Glowing Green = Active bidirectional audio stream to Gemini 3.8 Live."
+      ></span>
       <div>
         <div class="brand-row">
           <h1>RSPM Telecom NOC Workbench</h1>
-          <span class="incident-pill incident-open" id="incidentBadge">INC-MH-811 • Checking...</span>
+          <span
+            class="incident-pill incident-open has-tooltip tooltip-left"
+            id="incidentBadge"
+            tabindex="0"
+            data-tooltip="Active Telecom Incident (INC-MH-811): Tracks Maharashtra Vendor X SGP.32 eIM / ES9+ Error 8.1.1 failures. Automatically flips to RESOLVED once a patched Brainpool template passes verification download."
+          >INC-MH-811 • Checking...</span>
         </div>
         <p class="sub">GSMA SGP.22/32 &amp; TCA v3.3 • Gemini 3.8 Live Co-Pilot • Team Dynamic Creators</p>
       </div>
     </div>
     <div class="badges">
-      <span class="pill pill-india" id="regionBadge">asia-south1 • Zero-PII</span>
-      <span class="pill pill-latency" id="latencyBadge">Audio Latency: -- ms</span>
-      <button class="pill pill-audit pill-btn" id="auditBadge" title="Click to inspect CERT-In audit chain">CERT-In Chain: Checking...</button>
+      <span
+        class="pill pill-india has-tooltip"
+        id="regionBadge"
+        tabindex="0"
+        data-tooltip="Data Residency & Zero-PII Mode: Telemetry runs in GCP Mumbai (asia-south1). Deterministic RedactionGateway strips IMSI, ICCID, EID, MSISDN, and Ki keys before logs reach the UI or Gemini. Mode shows simulator (local SQLite/ECDSA) vs production."
+      >asia-south1 • Zero-PII</span>
+      <span
+        class="pill pill-latency has-tooltip"
+        id="latencyBadge"
+        tabindex="0"
+        data-tooltip="Live Voice Turn Latency: Round-trip time (ms) from when your voice turn/prompt finishes to the first spoken audio chunk arriving back from Gemini 3.8 Live. Shows '-- ms' until a live voice turn completes."
+      >Audio Latency: -- ms</span>
+      <button
+        class="pill pill-audit pill-btn has-tooltip"
+        id="auditBadge"
+        data-tooltip="CERT-In (2022) Hash-Chain Status: Verifies SHA-256 tamper-evident prev_hash linkage across append-only UTC+IST audit logs in certin_audit.sqlite. Number in parentheses shows inspected events; click to open Tab 3 Audit Log."
+      >CERT-In Chain: Checking...</button>
     </div>
   </header>
 
   <section class="stepper-bar">
-    <div class="step active" id="step1"><span class="step-num">1</span> Diagnose ES9+ Failures</div>
+    <div class="step active has-tooltip tooltip-left" id="step1" tabindex="0" data-tooltip="Step 1 (Tier-1 Read): Inspect redacted ES2+/ES9+/eIM failures in Tab 1 or ask Gemini Live to identify the failing circle, vendor, and GSMA error code."><span class="step-num">1</span> Diagnose ES9+ Failures</div>
     <span class="step-sep">→</span>
-    <div class="step" id="step2"><span class="step-num">2</span> Stage TCA Curve Patch</div>
+    <div class="step has-tooltip tooltip-left" id="step2" tabindex="0" data-tooltip="Step 2 (Tier-2 Sandbox): Clone a healthy TCA v3.3 template (e.g., KA_5G_SA_V3) and switch its ECC curve to brainpoolP256r1 in sandbox without touching production."><span class="step-num">2</span> Stage TCA Curve Patch</div>
     <span class="step-sep">→</span>
-    <div class="step" id="step3"><span class="step-num">3</span> Tier-3 L2 MFA Sign-Off</div>
+    <div class="step has-tooltip tooltip-left" id="step3" tabindex="0" data-tooltip="Step 3 (Tier-3 Out-of-Band MFA): Voice AI is blocked from signing. Review diff_sha256 in Tab 2 and enter your L2 MFA PIN to unlock HSM ECDSA signing."><span class="step-num">3</span> Tier-3 L2 MFA Sign-Off</div>
     <span class="step-sep">→</span>
-    <div class="step" id="step4"><span class="step-num">4</span> Verify ES9+ Download</div>
+    <div class="step has-tooltip" id="step4" tabindex="0" data-tooltip="Step 4 (Verification): Run a simulated ES9+/eIM download against the newly released template to confirm Error 8.1.1 clears cleanly."><span class="step-num">4</span> Verify ES9+ Download</div>
   </section>
 
   <main class="workspace">
@@ -40,20 +64,28 @@
     <aside class="panel panel-voice">
       <div class="panel-head">
         <h2>Voice Co-Pilot (Hinglish / Kanglish)</h2>
-        <span class="tag tag-warm" id="wsStateTag">Offline</span>
+        <span
+          class="tag tag-warm has-tooltip"
+          id="wsStateTag"
+          tabindex="0"
+          data-tooltip="Voice Connection State: Connects on-demand over /ws/voice when you click 'Start Live Mic' or send a prompt, avoiding idle Gemini session overhead."
+        >Standby</span>
       </div>
 
       <div class="mic-card">
         <div class="controls">
-          <button id="btnStartMic" class="btn btn-primary">Start Live Mic</button>
+          <button id="btnStartMic" class="btn btn-primary has-tooltip tooltip-left tooltip-narrow" data-tooltip="Opens /ws/voice and streams 16kHz Int16 mono PCM mic audio to Gemini 3.8 Live.">Start Live Mic</button>
           <button id="btnStopMic" class="btn btn-secondary" disabled>Stop Mic</button>
-          <button id="btnInterrupt" class="btn btn-outline" title="Stop current AI audio playback">Mute AI</button>
+          <button id="btnInterrupt" class="btn btn-outline has-tooltip tooltip-narrow" data-tooltip="Immediately clears queued 24kHz AI audio playback in the browser.">Mute AI</button>
         </div>
         <div class="meter-row">
           <span class="meter-label" id="micStatusText">Mic idle</span>
           <div class="meter-track"><div class="meter-fill" id="micMeterFill"></div></div>
         </div>
-        <label class="echo-toggle" title="Keep ON when using laptop speakers to prevent Gemini from hearing itself and repeating answers. Uncheck when using headphones for mid-sentence barge-in.">
+        <label
+          class="echo-toggle has-tooltip tooltip-left"
+          data-tooltip="Keep ON with laptop speakers to pause mic upload while Gemini speaks (prevents echo loops and repeated answers). Uncheck when using headphones for mid-sentence barge-in."
+        >
           <input type="checkbox" id="echoGuardToggle" checked />
           <span>Echo Guard (pause mic while AI speaks — laptop safe)</span>
         </label>
@@ -82,12 +114,12 @@
     <section class="panel panel-workbench">
       <div class="tabs-bar">
         <div class="tabs">
-          <button class="tab active" data-tab="logs">1. Production Logs &amp; RCA</button>
-          <button class="tab" data-tab="tca">2. TCA Sandbox &amp; Tier-3 MFA Gate</button>
-          <button class="tab" data-tab="security">3. HSM Certs &amp; CERT-In Audit</button>
-          <button class="tab" data-tab="trace">4. AI Tool Trace <span class="count-badge" id="traceCount">0</span></button>
+          <button class="tab active has-tooltip tooltip-left tooltip-narrow" data-tab="logs" data-tooltip="Tier-1 Telemetry: Inspect DPDP-scrubbed ES2+/ES9+/eIM failures, automated RCA, and launch 1-click curve fixes.">1. Production Logs &amp; RCA</button>
+          <button class="tab has-tooltip tooltip-left tooltip-narrow" data-tab="tca" data-tooltip="Tier-2 Sandbox & Tier-3 MFA: Stage TCA v3.3 ASN.1 template clones, verify diff_sha256, and authorize HSM signing via L2 PIN.">2. TCA Sandbox &amp; Tier-3 MFA Gate</button>
+          <button class="tab has-tooltip tooltip-narrow" data-tab="security" data-tooltip="PKI & Compliance: Check HSM/PKCS#12 cert expiry, trigger +180d rotations, and inspect CERT-In SHA-256 hash-chained records.">3. HSM Certs &amp; CERT-In Audit</button>
+          <button class="tab has-tooltip tooltip-narrow" data-tab="trace" data-tooltip="Agent Observability: Inspect live Gemini tool invocations, HITL policy tiers, execution outcomes, and tool latencies.">4. AI Tool Trace <span class="count-badge" id="traceCount">0</span></button>
         </div>
-        <button class="btn btn-outline btn-sm" id="btnRunDemo">Run Guided 4-Turn Demo</button>
+        <button class="btn btn-outline btn-sm has-tooltip" id="btnRunDemo" data-tooltip="Runs an offline 4-turn Hinglish triage & Brainpool staging simulation without needing a microphone.">Run Guided 4-Turn Demo</button>
       </div>
 
       <!-- TAB 1: Production Logs & RCA -->
@@ -158,7 +190,7 @@
               <label>Target eUICC Vendor
                 <input id="targetVendorInput" type="text" value="Vendor X" required />
               </label>
-              <label>ECC Curve (GSMA SAS-SM)
+              <label class="has-tooltip tooltip-left" data-tooltip="GSMA SAS-SM ECC curve used to sign/encrypt the profile package. Vendor X eUICC v4.2-IoT strictly requires brainpoolP256r1.">ECC Curve (GSMA SAS-SM)
                 <select id="targetCurveSelect">
                   <option value="brainpoolP256r1" selected>brainpoolP256r1 (Vendor X Required)</option>
                   <option value="secp256r1">secp256r1 (NIST P-256)</option>
@@ -174,7 +206,12 @@
           <div class="subcard">
             <div class="subcard-head">
               <h3>Staged Diff &amp; Tier-3 Cryptographic Gate</h3>
-              <span class="tag tag-red" id="gateStatusTag">NO PATCH STAGED</span>
+              <span
+                class="tag tag-red has-tooltip"
+                id="gateStatusTag"
+                tabindex="0"
+                data-tooltip="Tier-3 Policy Gate: Shows whether a staged ASN.1 diff is locked awaiting out-of-band L2 MFA approval or signed & released."
+              >NO PATCH STAGED</span>
             </div>
 
             <div id="stagedCard" class="staged-empty">
@@ -199,7 +236,7 @@
         <div class="subcard">
           <div class="subcard-head">
             <h3>HSM (PKCS#11) &amp; PKCS#12 Certificate Health</h3>
-            <span class="tag tag-sage">GSMA CI mTLS</span>
+            <span class="tag tag-sage has-tooltip" tabindex="0" data-tooltip="GSMA Certificate Issuer (CI) mTLS trust anchors for SGP.22/32 SM-DP+ profile signing and device authentication.">GSMA CI mTLS</span>
           </div>
           <div id="certsGrid" class="certs-grid"></div>
         </div>
@@ -207,7 +244,7 @@
         <div class="subcard mt-12">
           <div class="subcard-head">
             <h3>CERT-In (2022) Tamper-Evident Audit Log</h3>
-            <span class="tag tag-sage" id="auditIntegrityTag">SHA-256 Chain: VERIFIED</span>
+            <span class="tag tag-sage has-tooltip" id="auditIntegrityTag" tabindex="0" data-tooltip="Cryptographic hash-chain check verifying no audit log entry has been modified or deleted since creation.">SHA-256 Chain: VERIFIED</span>
           </div>
           <div class="table-wrap small-table">
             <table class="data-table">

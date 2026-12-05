@@ -142,16 +142,20 @@ class AgentToolDispatcher:
 
         try:
             if name == "query_es9_logs":
+                bounded_limit = max(1, min(int(args.get("limit", 10)), 20))
                 raw_logs = self._c.smdp.query_logs(
                     circle=args.get("circle"),
                     vendor=args.get("vendor"),
                     status=args.get("status"),
-                    limit=int(args.get("limit", 10)),
+                    limit=bounded_limit,
                 )
-                scrubbed = [
-                    self._c.redactor.scrub_log_entry(item).model_dump(mode="json")
-                    for item in raw_logs
-                ]
+                scrubbed: list[dict[str, Any]] = []
+                for item in raw_logs:
+                    dumped = self._c.redactor.scrub_log_entry(item).model_dump(mode="json")
+                    detail = str(dumped.get("error_detail", ""))
+                    if len(detail) > 320:
+                        dumped["error_detail"] = detail[:317] + "..."
+                    scrubbed.append(dumped)
                 payload: dict[str, Any] = {"count": len(scrubbed), "logs": scrubbed}
             elif name == "check_hsm_cert":
                 certs = [

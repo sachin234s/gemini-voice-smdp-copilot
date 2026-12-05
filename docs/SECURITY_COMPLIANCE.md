@@ -8,9 +8,9 @@ This system operates in a regulated **Indian Telecom & eSIM Provisioning (GSMA R
 
 | Standard / Regulation | Requirement | Implementation in Codebase |
 |---|---|---|
-| **India DPDP Act 2023** | Data minimization, purpose limitation, strict protection of subscriber personal data | `RedactionGateway` (`src/security/redactor.py`) deterministically scrubs `IMSI`, `+91` `MSISDN`, `ICCID`, `EID`, `Ki`, `OPc`, and bearer tokens before any data enters `gemini-3.8-live`. |
+| **India DPDP Act 2023** | Data minimization, purpose limitation, strict protection of subscriber personal data | `RedactionGateway` (`src/rspm_voice_noc/security/redactor.py`) deterministically scrubs `IMSI`, `+91` `MSISDN`, `ICCID`, `EID`, `Ki`, `OPc`, and bearer tokens before any data enters `gemini-3.8-live`. |
 | **DoT / TRAI Data Localization** | Indian telecom subscriber logs and cryptographic roots stay within Indian borders | GCP deployment targets **`asia-south1` (Mumbai)**; zero raw subscriber PII or keys are transmitted outside the boundary. |
-| **CERT-In Directions (2022)** | Tamper-evident logs, accurate NTP time sync, 180-day retention, incident traceability | `CertInHashChainAuditLogger` (`src/security/certin_audit.py`) logs UTC + IST ISO-8601 timestamps, correlation IDs, and chains every record via `SHA-256(prev_hash \|\| canonical_payload)`. |
+| **CERT-In Directions (2022)** | Tamper-evident logs, accurate NTP time sync, 180-day retention, incident traceability | `CertInHashChainAuditLogger` (`src/rspm_voice_noc/security/certin_audit.py`) logs UTC + IST ISO-8601 timestamps, correlation IDs, and chains every record via `SHA-256(prev_hash \|\| canonical_payload)` with streaming verification. |
 | **GSMA SAS-SM & SGP.22/32** | Separation of duties, dual control for cryptographic key usage, ECC agility | Supports both `NIST P-256` (`secp256r1`) and `BrainpoolP256r1` (`brainpoolP256r1`); Tier-3 signing requires out-of-band L2 MFA approval. |
 | **OWASP API & LLM Top 10** | Prevent prompt-injection privilege escalation, broken object/function auth, secret leaks | Gemini tool dispatcher validates strict Pydantic schemas and routes Tier-3 actions through `HitlPolicyEngine` (cannot be bypassed by voice/LLM arguments). |
 
@@ -33,4 +33,4 @@ Even if an attacker compromises audio input or induces the model to modify templ
 
 - **API Keys:** `GEMINI_API_KEY` lives exclusively on the backend (`.env` / GCP Secret Manager); browsers connect only to `/ws/voice` on the backend.
 - **Constant-Time Verification:** MFA PINs are stored as salted `PBKDF2-HMAC-SHA256` digests and compared with `hmac.compare_digest`.
-- **Security Headers:** FastAPI middleware attaches `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and strict CSP.
+- **Security Headers & Rate Limiting:** FastAPI middleware attaches `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: strict-origin-when-cross-origin`, and enforces sliding-window rate limits (`SlidingWindowRateLimiter`: `120/min` reads, `30/min` MFA/write mutations) with `429` + `Retry-After` protection against MFA brute-forcing or API floods.

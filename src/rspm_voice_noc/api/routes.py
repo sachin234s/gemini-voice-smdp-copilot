@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request, WebSocket
+from fastapi import APIRouter, HTTPException, Query, Request, WebSocket
 from pydantic import BaseModel, Field
 
 from rspm_voice_noc.adapters.container import AppContainer
@@ -77,7 +77,7 @@ def get_logs(
     circle: str | None = None,
     vendor: str | None = None,
     status: str | None = None,
-    limit: int = 20,
+    limit: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, Any]:
     """Return PII-scrubbed ES2+/ES9+/eIM transaction logs."""
     c = _container(request)
@@ -257,13 +257,14 @@ def release_hitl(request: Request, body: HitlReleaseRequest) -> dict[str, Any]:
 
 
 @router.get("/api/audit")
-def get_audit(request: Request, limit: int = 50) -> dict[str, Any]:
+def get_audit(request: Request, limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
     """Return CERT-In hash-chained audit records and chain verification flag."""
     c = _container(request)
     records = [r.model_dump(mode="json") for r in c.audit.list_records(limit=limit)]
     return {
         "chain_valid": c.audit.verify_chain(),
         "count": len(records),
+        "total_records": c.audit.count_records(),
         "records": records,
     }
 

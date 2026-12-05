@@ -15,6 +15,8 @@ from rspm_voice_noc.ports.interfaces import LiveVoiceSessionPort
 from rspm_voice_noc.voice.tools import AgentToolDispatcher
 
 MAX_AUDIO_B64_CHARS = 262_144
+MAX_TEXT_CHARS = 2000
+MAX_WS_MESSAGES_PER_SEC = 50
 
 
 async def run_voice_relay(
@@ -26,11 +28,24 @@ async def run_voice_relay(
     correlation_id = f"ws_{uuid.uuid4().hex[:10]}"
     last_input_ts = time.perf_counter()
     first_audio_reported = False
+    window_start = time.monotonic()
+    frames_in_window = 0
 
     async def client_to_gemini() -> None:
-        nonlocal last_input_ts, first_audio_reported
+        nonlocal last_input_ts, first_audio_reported, window_start, frames_in_window
         while True:
             msg: dict[str, Any] = await websocket.receive_json()
+            now = time.monotonic()
+            if now - window_start >= 1.0:
+                window_start = now
+                frames_in_window = 0
+            frames_in_window += 1
+            if frames_in_window > MAX_WS_MESSAGES_PER_SEC:
+                await websocket.send_json(
+                    {"type": "error", "message": "WebSocket frame rate limit exceeded; slow down."}
+                )
+                continue
+
             msg_type = msg.get("type")
             if msg_type == "audio":
                 b64 = msg.get("data_b64", "")
@@ -44,6 +59,8 @@ async def run_voice_relay(
                     await live_session.send_audio(pcm)
             elif msg_type == "text":
                 text = str(msg.get("text", "")).strip()
+                if len(text) > MAX_TEXT_CHARS:
+                    text = text[:MAX_TEXT_CHARS]
                 if text:
                     last_input_ts = time.perf_counter()
                     first_audio_reported = False

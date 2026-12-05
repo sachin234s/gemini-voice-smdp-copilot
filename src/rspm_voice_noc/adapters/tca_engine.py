@@ -6,9 +6,11 @@ import hashlib
 import json
 import threading
 import uuid
+from collections import OrderedDict
 from datetime import UTC, datetime
 from typing import Any
 
+from rspm_voice_noc.adapters.cache import BoundedTtlCache
 from rspm_voice_noc.domain.exceptions import NotFoundError
 from rspm_voice_noc.domain.models import (
     EccCurve,
@@ -20,10 +22,15 @@ from rspm_voice_noc.domain.models import (
 
 
 class TcaTemplateEngine:
-    """Manages TCA v3.3 base packages, regional/vendor overlays, and sandbox staging."""
+    """Manages TCA v3.3 base packages, regional/vendor overlays, and bounded sandbox staging."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_staged: int = 500) -> None:
         self._lock = threading.Lock()
+        self._max_staged = max(10, max_staged)
+        self._tpl_cache: BoundedTtlCache[list[TcaTemplate]] = BoundedTtlCache(
+            maxsize=8,
+            ttl_seconds=30.0,
+        )
         self._templates: dict[str, TcaTemplate] = {
             "KA_5G_SA_V3": TcaTemplate(
                 template_id="KA_5G_SA_V3",
@@ -50,7 +57,7 @@ class TcaTemplateEngine:
                 overlay_params={"mcc": "404", "mnc": "20", "psm_timer": "300s"},
             ),
         }
-        self._staged: dict[str, StagedProfileDiff] = {}
+        self._staged: OrderedDict[str, StagedProfileDiff] = OrderedDict()
 
     @staticmethod
     def compute_diff_hash(
@@ -79,9 +86,14 @@ class TcaTemplateEngine:
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def list_templates(self) -> list[TcaTemplate]:
-        """Return all registered TCA templates."""
+        """Return all registered TCA templates (backed by bounded L1 TTL cache)."""
+        cached = self._tpl_cache.get("all")
+        if cached is not None:
+            return list(cached)
         with self._lock:
-            return list(self._templates.values())
+            templates = list(self._templates.values())
+        self._tpl_cache.set("all", templates)
+        return list(templates)
 
     def get_template(self, template_id: str) -> TcaTemplate:
         """Fetch template by exact ID or raise NotFoundError."""
@@ -144,6 +156,9 @@ class TcaTemplateEngine:
         )
         with self._lock:
             self._staged[staging_id] = staged
+            self._staged.move_to_end(staging_id)
+            while len(self._staged) > self._max_staged:
+                self._staged.popitem(last=False)
         return staged
 
     def get_staged_diff(self, staging_id: str) -> StagedProfileDiff:
@@ -192,4 +207,5 @@ class TcaTemplateEngine:
                     base_package=src.base_package,
                     overlay_params={**src.overlay_params, "circle": diff.target_circle},
                 )
-            return updated
+        self._tpl_cache.invalidate_all()
+        return updated

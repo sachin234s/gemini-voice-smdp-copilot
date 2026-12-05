@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 import secrets
 import threading
+from collections import OrderedDict
 from datetime import UTC, datetime, timedelta
 
 from rspm_voice_noc.config import hash_mfa_pin
@@ -30,13 +31,29 @@ from rspm_voice_noc.ports.interfaces import (
 class HitlPolicyEngine:
     """Enforces GSMA SAS-SM separation of duties across Tier 1, Tier 2, and Tier 3 actions."""
 
-    def __init__(self, expected_pin_hash: str, token_ttl_seconds: int = 120) -> None:
+    def __init__(
+        self,
+        expected_pin_hash: str,
+        token_ttl_seconds: int = 120,
+        max_tokens: int = 2000,
+    ) -> None:
         self._expected_pin_hash = expected_pin_hash
         self._salt = expected_pin_hash.split("$", 1)[0]
         self._ttl_seconds = token_ttl_seconds
+        self._max_tokens = max(20, max_tokens)
         self._lock = threading.Lock()
-        self._tokens: dict[str, HitlApprovalToken] = {}
-        self._consumed_tokens: set[str] = set()
+        self._tokens: OrderedDict[str, HitlApprovalToken] = OrderedDict()
+        self._consumed_tokens: OrderedDict[str, None] = OrderedDict()
+
+    def _prune_expired_locked(self, now: datetime) -> None:
+        """Evict expired tokens and cap replay-tracking structures to prevent RAM growth."""
+        expired_ids = [tid for tid, tok in self._tokens.items() if now > tok.expires_at_utc]
+        for tid in expired_ids:
+            self._tokens.pop(tid, None)
+        while len(self._tokens) > self._max_tokens:
+            self._tokens.popitem(last=False)
+        while len(self._consumed_tokens) > self._max_tokens:
+            self._consumed_tokens.popitem(last=False)
 
     def verify_mfa_pin(self, pin: str) -> bool:
         """Constant-time verification of L2 operator MFA PIN."""
@@ -73,7 +90,9 @@ class HitlPolicyEngine:
             expires_at_utc=now + timedelta(seconds=self._ttl_seconds),
         )
         with self._lock:
+            self._prune_expired_locked(now)
             self._tokens[token.token_id] = token
+            self._tokens.move_to_end(token.token_id)
 
         audit_port.append(
             correlation_id=correlation_id,
@@ -141,6 +160,7 @@ class HitlPolicyEngine:
                 raise PolicyViolationError("Unknown or invalid MFA approval token.")
 
             if datetime.now(UTC) > token.expires_at_utc:
+                self._tokens.pop(token_id, None)
                 audit_port.append(
                     correlation_id=correlation_id,
                     actor=actor,
@@ -150,6 +170,8 @@ class HitlPolicyEngine:
                     details={"staging_id": staging_id},
                 )
                 raise PolicyViolationError("MFA approval token has expired.")
+
+            self._prune_expired_locked(datetime.now(UTC))
 
             if token.staging_id != diff.staging_id:
                 raise PolicyViolationError("MFA token staging_id mismatch.")
@@ -171,7 +193,10 @@ class HitlPolicyEngine:
                     "Staged TCA payload digest changed after MFA approval; signing aborted."
                 )
 
-            self._consumed_tokens.add(token_id)
+            self._consumed_tokens[token_id] = None
+            self._consumed_tokens.move_to_end(token_id)
+            while len(self._consumed_tokens) > self._max_tokens:
+                self._consumed_tokens.popitem(last=False)
 
         es2_order_id = smdp_port.release_profile_order(
             staging_id=diff.staging_id,
