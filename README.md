@@ -55,6 +55,7 @@ pytest -m live_gemini -v
 ## Documentation & Presentations
 
 - **[User Guide (What the App Does & How to Use It)](docs/USER_GUIDE.md)**
+- **[GCP \$100 Credit Deployment Strategy (`asia-south1`)](docs/GCP_DEPLOYMENT_STRATEGY.md)**
 - [Architecture & Hexagonal Ports](docs/ARCHITECTURE.md)
 - [Security & Indian Regulatory Compliance](docs/SECURITY_COMPLIANCE.md)
 - [Integration & End-to-End Testing Strategy](docs/TESTING_STRATEGY.md)

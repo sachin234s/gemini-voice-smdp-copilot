@@ -64,7 +64,7 @@ Today (`RSPM_MODE=simulator`), persistence is split across **two WAL-enabled, in
 - **Why multi-pod cloud migration is still planned for horizontal prod:** Single-node SQLite and process-local `OrderedDict` stores serve single-instance deployments cleanly without OOM, whereas multi-pod HA across clusters requires moving shared state to PostgreSQL, BigQuery/ClickHouse, and Memorystore Redis (below).
 
 ### 3.2 Production Target Database Architecture (`asia-south1`)
-To absorb high-volume telecom bursts (e.g., nationwide eSIM/IoT onboarding storms or firmware bug retries generating millions of ES9+/eIM failures) without OOM or lock contention:
+See also the step-by-step cost-optimized rollout in [GCP Deployment Strategy](GCP_DEPLOYMENT_STRATEGY.md). To absorb high-volume telecom bursts (e.g., nationwide eSIM/IoT onboarding storms or firmware bug retries generating millions of ES9+/eIM failures) without OOM or lock contention:
 
 ```mermaid
 flowchart LR

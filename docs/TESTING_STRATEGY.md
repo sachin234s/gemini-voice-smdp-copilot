@@ -8,7 +8,7 @@ Because a live GSMA SM-DP+ and hardware HSM are not running locally—and CI run
 
 | Layer | Scope | External Dependencies | Command | Target Coverage |
 |---|---|---|---|---|
-| **Unit (`tests/unit/`)** | Redactor, HITL diff-hash policy, CERT-In hash chain, TCA ASN.1 curve validator, `BoundedTtlCache`, sliding-window rate limiter (`429`), pagination bounds (`422`) | None | `pytest tests/unit` | ≥ 95% |
+| **Unit (`tests/unit/`)** | Redactor, HITL diff-hash policy, CERT-In hash chain, TCA ASN.1 curve validator, `BoundedTtlCache`, sliding-window rate limiter (`429`), pagination bounds (`422`), `AgentToolDispatcher` & HTTP `404`/`409` edge paths (`test_tools_routes_edge.py`) | None | `pytest tests/unit` | ≥ 95% |
 | **Integration (`tests/integration/`)** | SM-DP+/TCA SQLite simulator, ECDSA crypto vault, FastAPI ASGI routes, WebSocket voice relay + barge-in | None (in-process ASGI + temp SQLite + Fake Live Session) | `pytest tests/integration` | ≥ 90% |
 | **End-to-End (`tests/e2e/`)** | Full 4-turn noisy Bengaluru NOC workflow (WS audio -> tools -> exception -> Tier-3 MFA -> ES2+ release -> post-patch ES9+ verification -> cert rotation -> CERT-In audit) | None (full local stack) | `pytest tests/e2e` | Key critical path 100% |
 | **Live Smoke (`@pytest.mark.live_gemini`)** | Real `gemini-3.8-live` (`v1beta`) session executing live `tool_call` and streaming post-tool audio/transcript | `GEMINI_API_KEY` (env or `.env`) | `pytest -m live_gemini -v` | Pre-demo verification |
@@ -38,7 +38,7 @@ Because a live GSMA SM-DP+ and hardware HSM are not running locally—and CI run
 
 ### Harness 4: Gemini Live WebSocket Relay & Barge-In (`tests/integration/test_ws_voice_relay.py`)
 - **Setup:** FastAPI `TestClient` WebSocket connection to `/ws/voice` wired to a `FakeLiveVoiceSession` (implementing `LiveVoiceSessionPort`) that emits `16kHz`/`24kHz` PCM frames, `tool_call` events, and `interrupted=True` signals.
-- **Verification:** Confirms binary/base64 PCM round-trip, real-time tool execution trace emission (`query_es9_logs`, `stage_profile_diff`), `barge_in` queue flush signal when `interrupted=True` arrives, and graceful error handling on malformed frames.
+- **Verification:** Confirms binary/base64 PCM round-trip, real-time tool execution trace emission (`query_es9_logs`, `stage_profile_diff`), `barge_in` queue flush signal when `interrupted=True` arrives, and frame-rate/text/audio payload guardrails (`MAX_WS_MESSAGES_PER_SEC`, `MAX_TEXT_CHARS`, `MAX_AUDIO_B64_CHARS`).
 
 ---
 
