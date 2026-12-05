@@ -154,5 +154,16 @@ gcloud run services update rspm-voice-noc \
    - **Uncheck** *"Discounts & promotions / Credits"* (so the budget tracks **gross cost before credits**!). If you leave credits applied, net cost reads `\$0` until your \$100 credit is completely exhausted—meaning threshold alerts wouldn't fire early.
 4. **Actions (Threshold Rules):**
    - Add thresholds at **`10%` (`$10`)**, **`25%` (`$25`)**, **`50%` (`$50`)**, **`85%` (`$85`)**, and **`100%` (`$100`)** on **Actual** spend (plus optionally **`90%` Forecasted**).
-   - Enable **Email alerts to billing admins and users**, then click **Finish**.
+   - Check **Email alerts to billing admins and users**, then click **Finish**.
+
+---
+
+## 7. Pre-Expiry Cleanup Script (`scripts/cleanup_gcp.sh`)
+
+To tear down the Cloud Run service, Artifact Registry repository, and Secret Manager secrets cleanly before your hackathon credit expires:
+
+```bash
+chmod +x scripts/cleanup_gcp.sh
+./scripts/cleanup_gcp.sh gemini-voice-smdp-copilot asia-south1
+```
 
