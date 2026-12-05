@@ -24,12 +24,12 @@ This application unifies the entire workflow into one safe workbench:
     - `Audio Latency: -- ms`: Live round-trip time from end of your voice/text turn to the first Gemini 3.8 Live spoken audio chunk arriving back (`-- ms` until a live voice turn completes).
     - `CERT-In Chain: VERIFIED (N)`: Live SHA-256 hash-chain integrity check across all `N` append-only UTC+IST audit events in `certin_audit.sqlite`; click to jump directly to **Tab 3**.
 - **4-Step Resolution Stepper:** Tracks live progress across `1. Diagnose ES9+ Failures` → `2. Stage TCA Curve Patch` → `3. Tier-3 L2 MFA Sign-Off` → `4. Verify ES9+ Download`.
-- **Left Column — Voice Co-Pilot:** Status pill (**`Ready (Standby)`** when API key is configured and awaiting mic/prompt, switching to **`Connecting...`** → **`Live WSS`** during streaming, or **`No API Key`** if `.env` lacks a key), mic controls, live VU level meter, **Echo Guard** toggle, quick Hinglish/Kanglish prompt chips, text box, and clean conversational transcript (hover badges, buttons, steps, and tabs anytime for quick guidance).
-- **Right Workspace — 4 Interactive Tabs:**
-  1. `1. Production Logs & RCA`
+- **Left Column — Voice Co-Pilot:** Status pill (**`Ready (Standby)`** when API key is configured and awaiting mic/prompt, switching to **`Connecting...`** → **`Live WSS`** during streaming, or **`No API Key`** if `.env` lacks a key), **`−`/`+` Collapse toggle** (great on mobile screens), **`Clear Errors`** button, mic controls, live VU level meter, **Echo Guard** toggle, quick Hinglish/Kanglish prompt chips, text box, and clean conversational transcript with per-error **Collapse (`−`)** and **Dismiss (`×`)** buttons.
+- **Right Workspace — 4 Interactive Tabs (Mobile-Responsive):**
+  1. `1. Production Logs & RCA` (renders as compact stacked cards on mobile phones)
   2. `2. TCA Sandbox & Tier-3 MFA Gate`
   3. `3. HSM Certs & CERT-In Audit`
-  4. `4. AI Tool Trace`
+  4. `4. AI Tool Trace` (each trace card supports collapsible JSON details and `×` removal)
 
 ---
 

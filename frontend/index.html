@@ -64,15 +64,35 @@
     <aside class="panel panel-voice">
       <div class="panel-head">
         <h2>Voice Co-Pilot (Hinglish / Kanglish)</h2>
-        <span
-          class="tag tag-warm has-tooltip"
-          id="wsStateTag"
-          tabindex="0"
-          data-tooltip="Voice Connection State: Connects on-demand over /ws/voice when you click 'Start Live Mic' or send a prompt, avoiding idle Gemini session overhead."
-        >Standby</span>
+        <div class="head-actions">
+          <span
+            class="tag tag-warm has-tooltip"
+            id="wsStateTag"
+            tabindex="0"
+            data-tooltip="Voice Connection State: Connects on-demand over /ws/voice when you click 'Start Live Mic' or send a prompt, avoiding idle Gemini session overhead."
+          >Standby</span>
+          <button
+            type="button"
+            class="icon-btn hidden"
+            id="btnClearErrors"
+            title="Dismiss all error banners"
+            aria-label="Clear errors"
+          >Clear Errors</button>
+          <button
+            type="button"
+            class="icon-btn"
+            id="btnToggleVoicePanel"
+            title="Collapse or expand Voice Co-Pilot"
+            aria-expanded="true"
+            aria-label="Collapse Voice Co-Pilot"
+          >−</button>
+        </div>
       </div>
 
-      <div class="mic-card">
+      <div id="voicePanelBody" class="panel-body">
+        <div id="uiErrorSlot" class="error-slot hidden" aria-live="polite"></div>
+
+        <div class="mic-card">
         <div class="controls">
           <button id="btnStartMic" class="btn btn-primary has-tooltip tooltip-left tooltip-narrow" data-tooltip="Opens /ws/voice and streams 16kHz Int16 mono PCM mic audio to Gemini 3.8 Live.">Start Live Mic</button>
           <button id="btnStopMic" class="btn btn-secondary" disabled>Stop Mic</button>
@@ -108,6 +128,7 @@
       </form>
 
       <div id="transcriptLog" class="scroll-box"></div>
+      </div>
     </aside>
 
     <!-- Right 2/3 Workbench: Clear Interactive Operational Tabs -->

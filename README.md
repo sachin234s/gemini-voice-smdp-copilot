@@ -15,7 +15,7 @@ Built for **Build with Google Gemini (Hack2Skill)** using **Gemini 3.8 Live (`ge
   4. **AI Tool Trace:** Live Gemini tool call latencies and scrubbed payloads.
 - **Extensible Hexagonal Architecture:** Strict `Protocol` ports decouple the Voice Agent and Policy Engine from backend adapters (`SmdpProvisioningPort`, `TcaTemplatePort`, `CryptoVaultPort`, `AuditLogPort`). Runs out-of-the-box with stateful local simulators when no live SM-DP+ is available.
 - **Zero-PII Deterministic Redaction & 3-Tier HITL Safety:** Scrubs `IMSI`, `+91 MSISDN`, `ICCID`, `EID`, `Ki`, and `OPc` before Gemini sees telemetry, and binds Tier-3 HSM signing to an out-of-band MFA token + `diff_sha256`.
-- **High-Volume Anti-Crash Guardrails & Hover Onboarding:** SQLite WAL + composite indexes, `BoundedTtlCache`, `SlidingWindowRateLimiter` (`429` protection), streaming audit chain verification, strict query/WS/DOM buffer caps, and interactive hover tooltips on every badge, stepper, and tab.
+- **High-Volume Anti-Crash Guardrails & Hover Onboarding:** SQLite WAL + composite indexes, `BoundedTtlCache`, `SlidingWindowRateLimiter` (`429` protection), streaming audit chain verification, strict query/WS/DOM buffer caps, mobile-responsive stacked card tables, collapsible panels/traces, dismissible error cards (`×`), and interactive hover tooltips on every badge, stepper, and tab.
 
 ---
 

@@ -16,6 +16,10 @@ const wsStateTag = document.getElementById("wsStateTag");
 const micMeterFill = document.getElementById("micMeterFill");
 const micStatusText = document.getElementById("micStatusText");
 const echoGuardToggle = document.getElementById("echoGuardToggle");
+const uiErrorSlot = document.getElementById("uiErrorSlot");
+const btnClearErrors = document.getElementById("btnClearErrors");
+const btnToggleVoicePanel = document.getElementById("btnToggleVoicePanel");
+const voicePanelBody = document.getElementById("voicePanelBody");
 
 let ws = null;
 let micCtx = null;
@@ -45,19 +49,48 @@ function pruneChildNodes(container, maxCount, removeOldestFromTop = true) {
 }
 
 async function fetchJsonSafe(url, options = {}) {
-  const res = await fetch(url, options);
-  let data = {};
   try {
-    data = await res.json();
-  } catch {
-    data = {};
+    const res = await fetch(url, options);
+    let data = {};
+    try {
+      data = await res.json();
+    } catch {
+      data = {};
+    }
+    if (res.status === 429) {
+      const retry = res.headers.get("Retry-After") || "few";
+      appendTranscript("error", "Rate Limit", data.detail || `Too many requests — retry in ${retry}s.`);
+    } else if (!res.ok) {
+      const msg = data.detail || `HTTP ${res.status} on ${url}`;
+      if (!url.includes("/api/hitl/approve") && !url.includes("/api/staged")) {
+        appendTranscript("error", "API Error", msg);
+      }
+    }
+    return { ok: res.ok, status: res.status, data };
+  } catch (err) {
+    appendTranscript("error", "Network Error", `Could not reach backend (${err.message || err}).`);
+    return { ok: false, status: 0, data: {} };
   }
-  if (res.status === 429) {
-    const retry = res.headers.get("Retry-After") || "few";
-    appendTranscript("error", "Rate Limit", data.detail || `Too many requests — retry in ${retry}s.`);
-  }
-  return { ok: res.ok, status: res.status, data };
 }
+
+function updateClearErrorsVisibility() {
+  const errCount = transcriptLog.querySelectorAll(".msg.error, .msg.barge").length + uiErrorSlot.children.length;
+  btnClearErrors.classList.toggle("hidden", errCount === 0);
+  uiErrorSlot.classList.toggle("hidden", uiErrorSlot.children.length === 0);
+}
+
+btnClearErrors.addEventListener("click", () => {
+  transcriptLog.querySelectorAll(".msg.error, .msg.barge").forEach((el) => el.remove());
+  uiErrorSlot.innerHTML = "";
+  updateClearErrorsVisibility();
+});
+
+btnToggleVoicePanel.addEventListener("click", () => {
+  const collapsed = voicePanelBody.classList.toggle("collapsed");
+  btnToggleVoicePanel.textContent = collapsed ? "+" : "−";
+  btnToggleVoicePanel.setAttribute("aria-expanded", String(!collapsed));
+  btnToggleVoicePanel.title = collapsed ? "Expand Voice Co-Pilot" : "Collapse Voice Co-Pilot";
+});
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -85,10 +118,32 @@ auditBadge.addEventListener("click", () => switchTab("security"));
 function appendTranscript(kind, label, text) {
   const div = document.createElement("div");
   div.className = `msg ${kind}`;
-  div.innerHTML = `<strong>${escapeHtml(label)}:</strong> <span class="msg-text">${escapeHtml(text)}</span>`;
+  const isDismissible = kind === "error" || kind === "barge";
+  div.innerHTML = `
+    <div class="msg-head">
+      <strong>${escapeHtml(label)}</strong>
+      <div class="msg-actions">
+        ${isDismissible ? `<button type="button" class="msg-btn btn-collapse-msg" title="Collapse or expand" aria-label="Collapse or expand">−</button>` : ""}
+        ${isDismissible ? `<button type="button" class="msg-btn btn-dismiss-msg" title="Dismiss message" aria-label="Remove message">×</button>` : ""}
+      </div>
+    </div>
+    <span class="msg-text msg-body">${escapeHtml(text)}</span>
+  `;
+  if (isDismissible) {
+    const collapseBtn = div.querySelector(".btn-collapse-msg");
+    collapseBtn.addEventListener("click", () => {
+      const collapsed = div.classList.toggle("collapsed");
+      collapseBtn.textContent = collapsed ? "+" : "−";
+    });
+    div.querySelector(".btn-dismiss-msg").addEventListener("click", () => {
+      div.remove();
+      updateClearErrorsVisibility();
+    });
+  }
   transcriptLog.appendChild(div);
   pruneChildNodes(transcriptLog, MAX_TRANSCRIPT_NODES, true);
   transcriptLog.scrollTop = transcriptLog.scrollHeight;
+  updateClearErrorsVisibility();
   return div;
 }
 
@@ -117,10 +172,21 @@ function appendTrace(trace) {
   const div = document.createElement("div");
   div.className = "trace-card";
   div.innerHTML = `
-    <div><strong>${escapeHtml(trace.tool)}</strong> • <code>${escapeHtml(trace.tier)}</code> •
-    <span>${escapeHtml(trace.outcome)}</span> (${trace.latency_ms} ms)</div>
-    <pre>${escapeHtml(JSON.stringify(trace.result, null, 2))}</pre>
+    <div class="trace-head">
+      <div><strong>${escapeHtml(trace.tool)}</strong> • <code>${escapeHtml(trace.tier)}</code> •
+      <span>${escapeHtml(trace.outcome)}</span> (${trace.latency_ms} ms)</div>
+      <button type="button" class="msg-btn btn-dismiss-trace" title="Remove trace" aria-label="Remove trace">×</button>
+    </div>
+    <details class="trace-details" open>
+      <summary>Scrubbed Payload JSON</summary>
+      <pre>${escapeHtml(JSON.stringify(trace.result, null, 2))}</pre>
+    </details>
   `;
+  div.querySelector(".btn-dismiss-trace").addEventListener("click", () => {
+    div.remove();
+    traceTotal = Math.max(0, toolTraceLog.children.length);
+    traceCount.textContent = String(traceTotal);
+  });
   toolTraceLog.prepend(div);
   pruneChildNodes(toolTraceLog, MAX_TRACE_NODES, false);
   if (trace.staged_diff) {
@@ -235,13 +301,13 @@ async function loadLogs() {
         : `<code>${escapeHtml(l.subscriber_ref)}</code>`;
       return `
         <tr>
-          <td><code>${ist}</code></td>
-          <td>${escapeHtml(l.interface)}<br><small>${escapeHtml(l.sgp_mode)}</small></td>
-          <td>${escapeHtml(l.circle)}<br><small>${escapeHtml(l.vendor)} (${escapeHtml(l.euicc_os_version)})</small></td>
-          <td><code>${escapeHtml(l.template_id)}</code></td>
-          <td>${badge}</td>
-          <td>${escapeHtml(l.error_detail)}</td>
-          <td>${actionBtn}</td>
+          <td data-label="Time (IST)"><code>${ist}</code></td>
+          <td data-label="Interface"><span>${escapeHtml(l.interface)} <small>${escapeHtml(l.sgp_mode)}</small></span></td>
+          <td data-label="Circle / Vendor"><span>${escapeHtml(l.circle)} • <small>${escapeHtml(l.vendor)} (${escapeHtml(l.euicc_os_version)})</small></span></td>
+          <td data-label="Template"><code>${escapeHtml(l.template_id)}</code></td>
+          <td data-label="Status">${badge}</td>
+          <td data-label="Scrubbed Detail">${escapeHtml(l.error_detail)}</td>
+          <td data-label="Action">${actionBtn}</td>
         </tr>
       `;
     })
@@ -253,8 +319,8 @@ async function loadLogs() {
 }
 
 async function loadTemplates() {
-  const res = await fetch("/api/templates");
-  const data = await res.json();
+  const { ok, data } = await fetchJsonSafe("/api/templates");
+  if (!ok) return;
   const tpls = data.templates || [];
   const select = document.getElementById("srcTemplateSelect");
   const prev = select.value || "KA_5G_SA_V3";
@@ -279,8 +345,8 @@ async function loadTemplates() {
 }
 
 async function loadCerts() {
-  const res = await fetch("/api/certs");
-  const data = await res.json();
+  const { ok, data } = await fetchJsonSafe("/api/certs");
+  if (!ok) return;
   const certs = data.certificates || [];
   document.getElementById("certsGrid").innerHTML = certs
     .map(
@@ -323,13 +389,13 @@ async function loadAudit() {
     .map(
       (r) => `
       <tr>
-        <td><code>#${r.seq}</code></td>
-        <td><code>${escapeHtml(r.timestamp_ist.slice(11, 19))} IST</code></td>
-        <td><code>${escapeHtml(r.tier)}</code></td>
-        <td>${escapeHtml(r.actor)}</td>
-        <td><strong>${escapeHtml(r.action)}</strong></td>
-        <td>${escapeHtml(r.outcome)}</td>
-        <td><code>${escapeHtml(r.entry_hash.slice(0, 12))}...</code></td>
+        <td data-label="Seq"><code>#${r.seq}</code></td>
+        <td data-label="IST Time"><code>${escapeHtml(r.timestamp_ist.slice(11, 19))} IST</code></td>
+        <td data-label="Tier"><code>${escapeHtml(r.tier)}</code></td>
+        <td data-label="Actor">${escapeHtml(r.actor)}</td>
+        <td data-label="Action"><strong>${escapeHtml(r.action)}</strong></td>
+        <td data-label="Outcome">${escapeHtml(r.outcome)}</td>
+        <td data-label="Entry SHA-256"><code>${escapeHtml(r.entry_hash.slice(0, 12))}...</code></td>
       </tr>`
     )
     .join("");
@@ -503,7 +569,13 @@ function connectWebSocket() {
       updateStandbyTag();
     };
     ws.onmessage = (ev) => {
-      const msg = JSON.parse(ev.data);
+      let msg = null;
+      try {
+        msg = JSON.parse(ev.data);
+      } catch {
+        appendTranscript("error", "WebSocket", "Received malformed frame from backend relay.");
+        return;
+      }
       if (msg.type === "session_ready") {
         appendTranscript("model", "System", `Connected to Gemini 3.8 Live (${msg.correlation_id})`);
       } else if (msg.type === "audio") {
@@ -525,6 +597,11 @@ function connectWebSocket() {
         latencyBadge.textContent = `Audio Latency: ${msg.ms} ms`;
       } else if (msg.type === "error") {
         appendTranscript("error", "Error", msg.message);
+        if (voicePanelBody.classList.contains("collapsed")) {
+          voicePanelBody.classList.remove("collapsed");
+          btnToggleVoicePanel.textContent = "−";
+          btnToggleVoicePanel.setAttribute("aria-expanded", "true");
+        }
       }
     };
   });
