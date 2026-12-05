@@ -94,8 +94,12 @@ def create_app(
 
     app.include_router(router)
 
-    frontend_dir = Path(__file__).resolve().parents[3] / "frontend"
-    if frontend_dir.is_dir():
+    candidates = [
+        Path(__file__).resolve().parents[3] / "frontend",
+        Path.cwd() / "frontend",
+    ]
+    frontend_dir = next((p for p in candidates if p.is_dir()), None)
+    if frontend_dir is not None:
         app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="frontend")
 
     return app

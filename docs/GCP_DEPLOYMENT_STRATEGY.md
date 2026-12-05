@@ -56,25 +56,19 @@ Store all three secrets in **Secret Manager (`asia-south1`)**:
 - `hitl-mfa-pin-hash`
 - `audit-hmac-secret`
 
-### Step 3: Recommended `Dockerfile` Shape
-When containerizing the repo, keep the image small (`python:3.12-slim`) and run non-root:
+### Step 3: Included Container Files (`Dockerfile` & `.dockerignore`)
+The repository already includes [Dockerfile](../Dockerfile) and [.dockerignore](../.dockerignore) configured with `python:3.12-slim`, a non-root user (`appuser`), and dynamic `PORT` binding (`${PORT:-8080}`). Both editable local runs and site-packages Docker installs resolve `frontend/` cleanly.
 
-```dockerfile
-FROM python:3.12-slim
-WORKDIR /app
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-COPY pyproject.toml README.md ./
-COPY src ./src
-COPY frontend ./frontend
-RUN pip install --no-cache-dir . && useradd -m appuser && mkdir -p /app/data && chown -R appuser:appuser /app
-USER appuser
-EXPOSE 8080
-CMD ["sh", "-c", "uvicorn rspm_voice_noc.api.main:app --host 0.0.0.0 --port ${PORT:-8080}"]
+### Step 4: One-Command Build & Deploy in `asia-south1`
+
+Either run [scripts/deploy_cloud_run.sh](../scripts/deploy_cloud_run.sh) directly (after cloning/opening in **Google Cloud Shell** or installing `gcloud` locally):
+
+```bash
+chmod +x scripts/deploy_cloud_run.sh
+./scripts/deploy_cloud_run.sh "<YOUR_GCP_PROJECT_ID>" asia-south1
 ```
 
-*(Ensure `.dockerignore` excludes `.git`, `.venv`, `.env`, `data/`, and `__pycache__`.)*
-
-### Step 4: Build & Deploy in `asia-south1`
+Or run the equivalent manual `gcloud` commands:
 
 ```bash
 export PROJECT_ID="your-gcp-project-id"
