@@ -55,7 +55,7 @@ pytest -m live_gemini -v
 ## Documentation & Presentations
 
 - **[User Guide (What the App Does & How to Use It)](docs/USER_GUIDE.md)**
-- **[GCP \$100 Credit Deployment Strategy (`asia-south1`)](docs/GCP_DEPLOYMENT_STRATEGY.md)** (uses [Dockerfile](Dockerfile), [.dockerignore](.dockerignore), and [scripts/deploy_cloud_run.sh](scripts/deploy_cloud_run.sh))
+- **[GCP \$100 Credit Deployment Strategy (`asia-south1`)](docs/GCP_DEPLOYMENT_STRATEGY.md)** (uses [Dockerfile](Dockerfile), [.dockerignore](.dockerignore), [deploy_cloud_run.sh](scripts/deploy_cloud_run.sh), and [GitHub Actions CI/CD](.github/workflows/ci-cd.yml))
 - [Architecture & Hexagonal Ports](docs/ARCHITECTURE.md)
 - [Security & Indian Regulatory Compliance](docs/SECURITY_COMPLIANCE.md)
 - [Integration & End-to-End Testing Strategy](docs/TESTING_STRATEGY.md)

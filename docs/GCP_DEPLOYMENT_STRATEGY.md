@@ -124,3 +124,35 @@ gcloud run services update rspm-voice-noc \
    - Add **Identity-Aware Proxy (IAP)** / Google Sign-In in front of the workbench so only authorized NOC engineers can initiate Gemini Live sessions.
 3. **Phase 3 — Carrier Production (`asia-south1` Enterprise):**
    - Implement `RSPM_MODE=production` adapters (`SmdpProvisioningPort` mTLS + `Cloud HSM / PKCS#11`), BigQuery partitioned `ES9+/eIM` telemetry, Memorystore Redis MFA locking, and 180-day WORM audit compliance.
+
+---
+
+## 5. Automated CI/CD (GitHub Actions + Keyless GCP OIDC)
+
+[`.github/workflows/ci-cd.yml`](../.github/workflows/ci-cd.yml) automates testing and zero-downtime deployment:
+- **CI (Every push & PR to `main`):** Installs `.[dev]`, runs `pytest --cov=rspm_voice_noc` (`>=85%` coverage gate), `ruff check src tests`, `mypy src`, and `bash -n` on deployment scripts.
+- **CD (Push to `main`, once OIDC variables are added):** Builds & pushes the Docker image inside the GitHub runner (saving GCP Cloud Build minutes), deploys a new Cloud Run revision in `asia-south1` reusing Secret Manager secrets, and verifies `${SERVICE_URL}/health`.
+
+### One-Time OIDC Setup (Keyless, Zero JSON Keys)
+1. Run in Google Cloud Shell:
+   ```bash
+   git pull origin main
+   chmod +x scripts/setup_github_oidc.sh
+   ./scripts/setup_github_oidc.sh "<YOUR_GCP_PROJECT_ID>" "sachin234s/gemini-voice-smdp-copilot"
+   ```
+2. Copy the 3 printed values (`GCP_PROJECT_ID`, `GCP_WIF_PROVIDER`, `GCP_SERVICE_ACCOUNT`) into GitHub:
+   **Repository → Settings → Secrets and variables → Actions → Variables → New repository variable**.
+
+---
+
+## 6. Setting Up Billing Usage Alerts (Protecting Your \$100 Credit)
+
+1. In GCP Console, open **Billing → Budgets & alerts** (`https://console.cloud.google.com/billing/budgets`) and click **Create Budget**.
+2. **Scope:** Name `rspm-credit-guard`, Time range **Monthly** (or Custom matching your credit validity), Projects: select your project, Services: **All services**.
+3. **Amount — CRITICAL Setting for Credits:**
+   - Target amount: **`$100`** (or **`$80`** to keep a buffer).
+   - **Uncheck** *"Discounts & promotions / Credits"* (so the budget tracks **gross cost before credits**!). If you leave credits applied, net cost reads `\$0` until your \$100 credit is completely exhausted—meaning threshold alerts wouldn't fire early.
+4. **Actions (Threshold Rules):**
+   - Add thresholds at **`10%` (`$10`)**, **`25%` (`$25`)**, **`50%` (`$50`)**, **`85%` (`$85`)**, and **`100%` (`$100`)** on **Actual** spend (plus optionally **`90%` Forecasted**).
+   - Enable **Email alerts to billing admins and users**, then click **Finish**.
+
