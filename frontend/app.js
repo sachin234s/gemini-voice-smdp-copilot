@@ -20,6 +20,10 @@ const uiErrorSlot = document.getElementById("uiErrorSlot");
 const btnClearErrors = document.getElementById("btnClearErrors");
 const btnToggleVoicePanel = document.getElementById("btnToggleVoicePanel");
 const voicePanelBody = document.getElementById("voicePanelBody");
+const stageFormError = document.getElementById("stageFormError");
+const mfaFormError = document.getElementById("mfaFormError");
+const resolutionConfirmBox = document.getElementById("resolutionConfirmBox");
+const cookieNotice = document.getElementById("cookieNotice");
 
 let ws = null;
 let micCtx = null;
@@ -47,6 +51,54 @@ function pruneChildNodes(container, maxCount, removeOldestFromTop = true) {
     target.remove();
   }
 }
+
+function showInlineError(el, msg, inputEl = null) {
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  if (inputEl) inputEl.classList.add("input-invalid");
+}
+
+function clearInlineError(el, inputEl = null) {
+  if (!el) return;
+  el.textContent = "";
+  el.classList.add("hidden");
+  if (inputEl) inputEl.classList.remove("input-invalid");
+}
+
+async function withButtonLoading(btn, loadingLabel, fn) {
+  if (!btn) return fn();
+  const prevText = btn.textContent;
+  const wasDisabled = btn.disabled;
+  btn.disabled = true;
+  btn.classList.add("btn-loading");
+  btn.textContent = loadingLabel;
+  try {
+    return await fn();
+  } finally {
+    btn.classList.remove("btn-loading");
+    btn.textContent = prevText;
+    btn.disabled = wasDisabled;
+  }
+}
+
+if (cookieNotice && sessionStorage.getItem("rspm_notice_dismissed") === "1") {
+  cookieNotice.classList.add("hidden");
+}
+const btnDismissCookie = document.getElementById("btnDismissCookieNotice");
+if (btnDismissCookie && cookieNotice) {
+  btnDismissCookie.addEventListener("click", () => {
+    cookieNotice.classList.add("hidden");
+    sessionStorage.setItem("rspm_notice_dismissed", "1");
+  });
+}
+
+document.getElementById("mobileBtnMic").addEventListener("click", () => {
+  if (voicePanelBody.classList.contains("collapsed")) btnToggleVoicePanel.click();
+  document.getElementById("btnStartMic").click();
+});
+document.getElementById("mobileBtnTca").addEventListener("click", () => switchTab("tca"));
+document.getElementById("mobileBtnLogs").addEventListener("click", () => switchTab("logs"));
 
 async function fetchJsonSafe(url, options = {}) {
   try {
@@ -367,10 +419,12 @@ async function loadCerts() {
 
   document.querySelectorAll(".btn-rotate-cert").forEach((b) => {
     b.addEventListener("click", async () => {
-      const { ok } = await fetchJsonSafe(`/api/certs/${encodeURIComponent(b.dataset.alias)}/rotate`, { method: "POST" });
-      if (!ok) return;
-      await loadCerts();
-      await loadAudit();
+      await withButtonLoading(b, "Rotating...", async () => {
+        const { ok } = await fetchJsonSafe(`/api/certs/${encodeURIComponent(b.dataset.alias)}/rotate`, { method: "POST" });
+        if (!ok) return;
+        await loadCerts();
+        await loadAudit();
+      });
     });
   });
 }
@@ -402,6 +456,11 @@ async function loadAudit() {
 }
 
 async function stagePatch(sourceId, circle, vendor, curve) {
+  clearInlineError(stageFormError);
+  if (!circle || circle.length < 2 || !vendor || vendor.length < 2) {
+    showInlineError(stageFormError, "Circle and eUICC vendor must each be at least 2 characters.");
+    return null;
+  }
   const t0 = performance.now();
   const { ok, data } = await fetchJsonSafe("/api/staged", {
     method: "POST",
@@ -414,7 +473,9 @@ async function stagePatch(sourceId, circle, vendor, curve) {
     }),
   });
   if (!ok) {
-    appendTranscript("error", "Staging", data.detail || "Failed to stage patch");
+    const errMsg = data.detail || "Failed to stage patch";
+    showInlineError(stageFormError, errMsg);
+    appendTranscript("error", "Staging", errMsg);
     return null;
   }
   const ms = Math.round(performance.now() - t0);
@@ -443,30 +504,58 @@ async function runVerificationDownload(templateId) {
     );
     await loadLogs();
     await loadAudit();
-    switchTab("logs");
+    if (data.log.status === "SUCCESS") {
+      resolutionConfirmBox.classList.remove("hidden");
+      resolutionConfirmBox.innerHTML = `
+        <div><strong>Outage Resolution Confirmed (INC-MH-811):</strong> Verified <code>${escapeHtml(data.log.template_id)}</code> download cleanly and sealed event in CERT-In audit chain.</div>
+        <div class="confirm-actions">
+          <button type="button" class="btn btn-sage btn-sm" id="btnViewResolvedLogs">View Resolved Logs (Tab 1)</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnViewAuditConfirm">Inspect CERT-In Audit (Tab 3)</button>
+        </div>
+      `;
+      document.getElementById("btnViewResolvedLogs").addEventListener("click", () => switchTab("logs"));
+      document.getElementById("btnViewAuditConfirm").addEventListener("click", () => switchTab("security"));
+    } else {
+      switchTab("logs");
+    }
   }
 }
 
 document.getElementById("stageForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  await stagePatch(
-    document.getElementById("srcTemplateSelect").value,
-    document.getElementById("targetCircleInput").value.trim(),
-    document.getElementById("targetVendorInput").value.trim(),
-    document.getElementById("targetCurveSelect").value
-  );
+  const btn = document.getElementById("btnStagePatch");
+  await withButtonLoading(btn, "Staging Diff...", async () => {
+    await stagePatch(
+      document.getElementById("srcTemplateSelect").value,
+      document.getElementById("targetCircleInput").value.trim(),
+      document.getElementById("targetVendorInput").value.trim(),
+      document.getElementById("targetCurveSelect").value
+    );
+  });
 });
 
 document.getElementById("btnApproveMfa").addEventListener("click", async () => {
   if (!currentStagingId) return;
-  const pin = document.getElementById("mfaPinInput").value.trim();
-  const { ok, data } = await fetchJsonSafe("/api/hitl/approve", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ staging_id: currentStagingId, mfa_pin: pin, execute_immediately: true }),
-  });
+  const pinInput = document.getElementById("mfaPinInput");
+  const pin = pinInput.value.trim();
+  clearInlineError(mfaFormError, pinInput);
+  if (pin.length < 4) {
+    showInlineError(mfaFormError, "Enter a valid 4–16 character L2 MFA PIN (demo: 258096).", pinInput);
+    return;
+  }
+  const btn = document.getElementById("btnApproveMfa");
+  const res = await withButtonLoading(btn, "Signing HSM...", () =>
+    fetchJsonSafe("/api/hitl/approve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ staging_id: currentStagingId, mfa_pin: pin, execute_immediately: true }),
+    })
+  );
+  const { ok, data } = res;
   if (!ok) {
-    appendTranscript("error", "Tier-3 MFA", data.detail || "MFA denied");
+    const errMsg = data.detail || "MFA denied";
+    showInlineError(mfaFormError, errMsg, pinInput);
+    appendTranscript("error", "Tier-3 MFA", errMsg);
     return;
   }
   currentReleasedTemplateId = data.release.target_template_id;
@@ -483,7 +572,10 @@ document.getElementById("btnApproveMfa").addEventListener("click", async () => {
     <div><strong>ECDSA Sig:</strong> <code>${escapeHtml(data.release.signature_hex.slice(0, 32))}...</code></div>
     <button class="btn btn-sage btn-sm mt-12" id="btnVerifyNow">Run Post-Patch ES9+ Verification Download</button>
   `;
-  document.getElementById("btnVerifyNow").addEventListener("click", () => runVerificationDownload(currentReleasedTemplateId));
+  const verifyBtn = document.getElementById("btnVerifyNow");
+  verifyBtn.addEventListener("click", () =>
+    withButtonLoading(verifyBtn, "Verifying ES9+...", () => runVerificationDownload(currentReleasedTemplateId))
+  );
   appendTrace({ tool: "sign_and_release_profile", tier: "TIER3_HARD_MFA_SIGN", outcome: "RELEASED", latency_ms: 12, result: data.release });
   await loadTemplates();
   await loadAudit();

@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from rspm_voice_noc.adapters.container import AppContainer
@@ -85,6 +85,11 @@ def create_app(
                 )
                 return _add_security_headers(denied)
             response = await call_next(request)
+            if (
+                response.status_code == 404
+                and "application/json" not in response.headers.get("content-type", "")
+            ):
+                response = JSONResponse(status_code=404, content={"detail": "Not Found"})
             response.headers["X-RateLimit-Limit"] = str(decision.limit)
             response.headers["X-RateLimit-Remaining"] = str(decision.remaining)
             return _add_security_headers(response)
@@ -99,6 +104,20 @@ def create_app(
         Path.cwd() / "frontend",
     ]
     frontend_dir = next((p for p in candidates if p.is_dir()), None)
+
+    @app.exception_handler(404)
+    async def custom_404_handler(request: Request, exc: Any) -> Response:
+        accept = request.headers.get("accept", "")
+        if (
+            frontend_dir is not None
+            and not request.url.path.startswith("/api/")
+            and "text/html" in accept
+            and (frontend_dir / "404.html").is_file()
+        ):
+            return FileResponse(frontend_dir / "404.html", status_code=404)
+        detail = getattr(exc, "detail", "Not Found")
+        return JSONResponse(status_code=404, content={"detail": detail})
+
     if frontend_dir is not None:
         app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="frontend")
 

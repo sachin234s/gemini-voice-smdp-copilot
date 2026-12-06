@@ -4,11 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RSPM Voice NOC Workbench — Team Dynamic Creators</title>
+  <meta name="description" content="Voice-driven Gemini 3.8 Live eSIM Telecom NOC Workbench for GSMA SGP.22/32 & TCA v3.3 triage with Zero-PII DPDP redaction, 3-Tier HITL MFA signing, and CERT-In audit." />
+  <meta property="og:title" content="RSPM Voice NOC Workbench — Team Dynamic Creators" />
+  <meta property="og:description" content="Hinglish & Kanglish Voice Co-Pilot for live SM-DP+ / eIM outage resolution with out-of-band HSM MFA protection." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="/assets/og-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
+      <img src="/favicon.svg" alt="RSPM Voice NOC Workbench Emblem" class="brand-logo" width="30" height="30" />
       <span
         class="dot has-tooltip tooltip-left tooltip-narrow"
         id="wsDot"
@@ -217,7 +227,8 @@
                   <option value="secp256r1">secp256r1 (NIST P-256)</option>
                 </select>
               </label>
-              <button type="submit" class="btn btn-primary full-span">Stage Patch in Sandbox (Tier 2)</button>
+              <button type="submit" id="btnStagePatch" class="btn btn-primary full-span">Stage Patch in Sandbox (Tier 2)</button>
+              <div id="stageFormError" class="form-error hidden full-span" role="alert"></div>
             </form>
 
             <h4 class="subhead">Registered TCA v3.3 Templates</h4>
@@ -246,7 +257,9 @@
                 <input id="mfaPinInput" type="password" placeholder="L2 MFA PIN (demo: 258096)" maxlength="16" />
                 <button id="btnApproveMfa" class="btn btn-danger">Approve &amp; Sign HSM</button>
               </div>
+              <div id="mfaFormError" class="form-error hidden" role="alert"></div>
               <div id="releaseResult" class="release-box hidden"></div>
+              <div id="resolutionConfirmBox" class="confirm-box hidden"></div>
             </div>
           </div>
         </div>
@@ -293,6 +306,25 @@
       </div>
     </section>
   </main>
+
+  <footer class="site-footer">
+    <div class="footer-links">
+      <span><strong>Team Dynamic Creators</strong> • Bengaluru Telecom NOC Co-Pilot</span>
+      <a href="/privacy.html">Privacy &amp; Zero-Cookie Policy</a>
+      <a href="/terms.html">Terms &amp; HITL Governance</a>
+      <a href="https://github.com/sachin234s/gemini-voice-smdp-copilot" target="_blank" rel="noopener noreferrer">Support / GitHub</a>
+    </div>
+    <div id="cookieNotice" class="cookie-notice">
+      <span>Zero tracking cookies used • Strict DPDP Zero-PII &amp; CERT-In audit active</span>
+      <button type="button" id="btnDismissCookieNotice" class="msg-btn" aria-label="Dismiss compliance notice">Got it ×</button>
+    </div>
+  </footer>
+
+  <nav class="mobile-sticky-cta" id="mobileStickyCta" aria-label="Quick Mobile NOC Actions">
+    <button type="button" id="mobileBtnMic" class="btn btn-primary btn-sm">Start Mic</button>
+    <button type="button" id="mobileBtnTca" class="btn btn-outline btn-sm">MFA Gate</button>
+    <button type="button" id="mobileBtnLogs" class="btn btn-secondary btn-sm">Logs</button>
+  </nav>
 
   <script src="/app.js"></script>
 </body>

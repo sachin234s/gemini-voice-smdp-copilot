@@ -177,3 +177,29 @@ def test_cache_and_crypto_vault_edge_cases(container: AppContainer) -> None:
     with pytest.raises(NotFoundError):
         container.crypto.rotate_certificate("no_such_cert")
     assert container.crypto.verify_signature(EccCurve.NIST_P256, "abc", "not-hex") is False
+
+
+def test_prelaunch_web_pages_assets_and_custom_404(container: AppContainer) -> None:
+    app = create_app(settings=container.settings, container=container)
+    client = TestClient(app)
+
+    for path in (
+        "/",
+        "/privacy.html",
+        "/terms.html",
+        "/robots.txt",
+        "/sitemap.xml",
+        "/favicon.svg",
+        "/favicon.ico",
+        "/assets/og-preview.png",
+    ):
+        res = client.get(path)
+        assert res.status_code == 200, f"Expected 200 on {path}, got {res.status_code}"
+
+    html_404 = client.get("/does-not-exist", headers={"Accept": "text/html"})
+    assert html_404.status_code == 404
+    assert "404 — Route Not Found" in html_404.text
+
+    api_404 = client.get("/api/does-not-exist", headers={"Accept": "text/html"})
+    assert api_404.status_code == 404
+    assert api_404.json()["detail"] == "Not Found"
