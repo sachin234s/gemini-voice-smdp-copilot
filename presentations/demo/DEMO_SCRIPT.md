@@ -1,18 +1,21 @@
 # Under-2-Minute Demo Script — RSPM Telecom NOC Workbench
 
-**Target Duration:** ~95–105 seconds (strictly under 2:00)  
-**Voice Model:** `gemini-3.8-flash-tts` (`Kore`) / **Live App Model:** `gemini-3.8-live` (`v1beta`)
+**Target Duration:** ~90–100 seconds (strictly under 2:00)  
+**Voice:** `gemini-3.8-flash-tts` (`Charon` — Male, Informative)  
+**Live App URL Featured:** https://rspm-voice-noc-gmaoprowgq-el.a.run.app/
 
 ---
 
-## Voiceover Narration (~225 words)
+## Voiceover Narration (~215 words)
 
-> Welcome to the RSPM Telecom NOC Workbench, built by Team Dynamic Creators using Gemini 3.8 Live and deployed on Google Cloud Run in Mumbai, asia-south1.
+> Every time a telecom network rolls out thousands of eSIMs for connected vehicles, smart meters, or mobile subscribers, a single regional configuration mismatch can stall activations across an entire state. Normally, support engineers in noisy NOC war-rooms burn precious minutes jumping between log terminals, ticket chats, and security approvals.
 >
-> During a live eSIM outage, Indian NOC engineers juggle noisy war-room calls, ES9-plus logs, HSM certificates, and ASN.1 templates. Our co-pilot unifies this workflow over bidirectional 16-kilohertz and 24-kilohertz WebAudio, natively understanding Hinglish and Kanglish, with Echo Guard to prevent laptop speaker feedback loops.
+> Meet the RSPM Voice NOC Workbench, live now at rspm-voice-noc-gmaoprowgq-el.a.run.app.
 >
-> Watch the Maharashtra outage INC-MH-811: every IMSI, MSISDN, EID, and Ki key is deterministically scrubbed by our Zero-PII gateway before reaching Gemini or the browser. Gemini diagnoses Error 8.1.1 — Vendor X eUICC OS requires BrainpoolP256r1 instead of NIST P-256 — and stages template MA_5G_IOT_VENDORX_V3 inside an isolated Tier-2 sandbox.
+> Built with Gemini 3.8 Live, an engineer can troubleshoot completely hands-free in everyday Hinglish, Kanglish, or English—even in noisy bridges, with built-in Echo Guard preventing speaker feedback loops.
 >
-> Crucially, our 3-Tier HITL policy blocks voice commands from signing production profiles. In Tab 2, an engineer inspects the side-by-side SHA-256 diff, enters an out-of-band L2 MFA PIN to unlock Brainpool ECDSA signing, and triggers a simulated ES9-plus verification download — flipping INC-MH-811 to Verified Resolved.
+> Take our live Maharashtra outage: customer phone numbers and SIM secrets stay completely private, automatically masked before reaching AI. Within seconds, the co-pilot pinpoints why Vendor X devices are rejecting activations, prepares the corrected profile template in a safe sandbox, and reads the exact fix aloud.
 >
-> In Tab 3, engineers rotate expiring certificates and verify our streaming CERT-In SHA-256 audit chain. Backed by WAL SQLite, a bounded TTL cache, sliding-window rate limiting, mobile card views, custom compliance pages, and 96.7 percent test coverage via keyless GitHub OIDC CI/CD, RSPM Voice NOC makes telecom outage resolution faster, safer, and cloud-ready.
+> Most importantly, AI can never push a live network change on its own. An operator must inspect the diff and enter an out-of-band MFA PIN to unlock cryptographic signing, then run an instant verification test that confirms downloads succeed again and resolves the outage.
+>
+> Engineers can also renew expiring certificates with one click, track tamper-evident compliance logs, and manage outages from any phone or laptop. Faster recovery, zero raw data exposure, and complete human control—try it live today at rspm-voice-noc-gmaoprowgq-el.a.run.app.
