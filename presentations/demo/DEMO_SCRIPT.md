@@ -18,7 +18,7 @@
 >
 > Let us follow a real outage in Maharashtra, either live by voice or through the one-click Guided Four-Turn Demo. Inside the Failure Logs tab, Gemini immediately traces Vendor X eSIM rejections to a cryptographic curve mismatch on error 8.1.1, clones a clean template into a safe sandbox, and speaks the root cause and next steps clearly aloud—backed by helpful hover explanations on every control.
 >
-> Crucially, AI can prepare fixes, but never touch a live network alone. Inside the MFA Gate tab, the engineer compares the old and updated settings side by side. Even a one-byte tamper attempt locks the release, and an empty or wrong PIN is caught inline. Entering the out-of-band approval PIN unlocks cryptographic signing and issues the release order. One tap then runs a live download test, flipping transactions to Success and marking the outage Resolved.
+> Crucially, AI can prepare fixes, but never touch a live network alone. Inside the MFA Gate tab, the engineer compares the old and updated settings side by side. Even a one-byte tamper attempt locks the release, empty submissions are caught cleanly inline, and an unauthorized PIN is blocked immediately—logged straight to the security trail until the authorized operator unlocks signing and verifies downloads succeed.
 >
 > Beyond emergency recovery, engineers can renew expiring security certificates in one click, inspect an immutable CERT-In hash-chained audit trail and AI action trace, and resolve urgent outages smoothly from a laptop or a mobile phone.
 >

@@ -113,9 +113,11 @@ gcloud run services update rspm-voice-noc \
 ```
 
 ### Enterprise Option: Switch Cloud Run to Passwordless Vertex AI (`asia-south1`)
-Instead of a static `GEMINI_API_KEY`, grant the Cloud Run runtime service account `roles/aiplatform.user` and switch the service env vars to Vertex AI Enterprise mode:
+Instead of a static `GEMINI_API_KEY`, enable the Vertex AI / Agent Platform API (`aiplatform.googleapis.com`), grant the Cloud Run runtime service account `roles/aiplatform.user`, and switch the service env vars to Vertex AI Enterprise mode:
 
 ```bash
+gcloud services enable aiplatform.googleapis.com --project="$PROJECT_ID"
+
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:$(gcloud run services describe rspm-voice-noc --region=$REGION --format='value(spec.template.spec.serviceAccountName)')" \
   --role="roles/aiplatform.user"
