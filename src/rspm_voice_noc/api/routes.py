@@ -67,7 +67,9 @@ def health(request: Request) -> dict[str, Any]:
         "rspm_mode": c.settings.rspm_mode,
         "gcp_region": c.settings.gcp_region,
         "gemini_model": c.settings.gemini_live_model,
-        "gemini_configured": bool(c.settings.gemini_api_key),
+        "gemini_backend": c.settings.gemini_backend_name(),
+        "vertexai_location": c.settings.vertexai_location if c.settings.use_vertexai else None,
+        "gemini_configured": c.settings.is_gemini_configured(),
     }
 
 
@@ -282,16 +284,17 @@ async def voice_websocket(websocket: WebSocket) -> None:
             await run_voice_relay(websocket, live_session, dispatcher)
         return
 
-    if not c.settings.gemini_api_key:
-        await websocket.send_json(
-            {
-                "type": "error",
-                "message": (
-                    "GEMINI_API_KEY is not configured on the backend. "
-                    "Set GEMINI_API_KEY in .env for live audio, or use 'Run 4-Turn Demo Script'."
-                ),
-            }
+    if not c.settings.is_gemini_configured():
+        missing_msg = (
+            "VERTEXAI_PROJECT is not configured while USE_VERTEXAI=true. "
+            "Set VERTEXAI_PROJECT (or disable USE_VERTEXAI and set GEMINI_API_KEY) "
+            "for live audio, or use 'Run Guided 4-Turn Demo'."
+            if c.settings.use_vertexai
+            else "GEMINI_API_KEY is not configured on the backend. "
+            "Set GEMINI_API_KEY in .env (or enable USE_VERTEXAI=true with VERTEXAI_PROJECT) "
+            "for live audio, or use 'Run 4-Turn Demo Script'."
         )
+        await websocket.send_json({"type": "error", "message": missing_msg})
         await websocket.close(code=1008)
         return
 
@@ -299,6 +302,9 @@ async def voice_websocket(websocket: WebSocket) -> None:
         async with GeminiLiveSessionAdapter.connect(
             api_key=c.settings.gemini_api_key,
             model=c.settings.gemini_live_model,
+            use_vertexai=c.settings.use_vertexai,
+            vertexai_project=c.settings.vertexai_project,
+            vertexai_location=c.settings.vertexai_location,
         ) as live_session:
             await run_voice_relay(websocket, live_session, dispatcher)
     except Exception as exc:

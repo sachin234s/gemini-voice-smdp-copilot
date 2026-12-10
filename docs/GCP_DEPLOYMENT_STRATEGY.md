@@ -112,6 +112,19 @@ gcloud run services update rspm-voice-noc \
   --update-env-vars="ALLOWED_ORIGINS=https://rspm-voice-noc-xxxxx-el.a.run.app"
 ```
 
+### Enterprise Option: Switch Cloud Run to Passwordless Vertex AI (`asia-south1`)
+Instead of a static `GEMINI_API_KEY`, grant the Cloud Run runtime service account `roles/aiplatform.user` and switch the service env vars to Vertex AI Enterprise mode:
+
+```bash
+gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member="serviceAccount:$(gcloud run services describe rspm-voice-noc --region=$REGION --format='value(spec.template.spec.serviceAccountName)')" \
+  --role="roles/aiplatform.user"
+
+gcloud run services update rspm-voice-noc \
+  --region="$REGION" \
+  --update-env-vars="USE_VERTEXAI=true,VERTEXAI_PROJECT=$PROJECT_ID,VERTEXAI_LOCATION=asia-south1"
+```
+
 ---
 
 ## 4. Phased Scaling Roadmap Within & Beyond \$100

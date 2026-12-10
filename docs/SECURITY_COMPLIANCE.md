@@ -31,6 +31,6 @@ Even if an attacker compromises audio input or induces the model to modify templ
 
 ## 3. Operational Security Checklist
 
-- **API Keys:** `GEMINI_API_KEY` lives exclusively on the backend (`.env` / GCP Secret Manager); browsers connect only to `/ws/voice` on the backend.
+- **Credentials & Enterprise IAM:** `GEMINI_API_KEY` (Developer API mode) lives exclusively on the backend (`.env` / GCP Secret Manager); in **Vertex AI Enterprise mode (`USE_VERTEXAI=true`, `VERTEXAI_LOCATION=asia-south1`)**, Cloud Run authenticates via passwordless Workload Identity ADC with no static API key required. Browsers connect only to `/ws/voice` on the backend.
 - **Constant-Time Verification:** MFA PINs are stored as salted `PBKDF2-HMAC-SHA256` digests and compared with `hmac.compare_digest`.
 - **Security Headers & Rate Limiting:** FastAPI middleware attaches `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: strict-origin-when-cross-origin`, and enforces sliding-window rate limits (`SlidingWindowRateLimiter`: `120/min` reads, `30/min` MFA/write mutations) with `429` + `Retry-After` protection against MFA brute-forcing or API floods.

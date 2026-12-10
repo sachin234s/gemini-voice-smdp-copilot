@@ -33,7 +33,7 @@ flowchart TD
 
 ### Voice Pipeline (`frontend/app.js` + `src/rspm_voice_noc/voice/`)
 - **Browser Audio Isolation:** Uses separate `micCtx` (native hardware rate linearly resampled to exact `16000 Hz` Int16 mono PCM, routed through a `0`-gain node) and `playCtx` (`24000 Hz` output), plus `echoCancellation` and **Echo Guard** to prevent laptop speaker feedback loops.
-- **Gemini Live `v1beta` Multi-Turn Loop (`gemini_live.py`):** Explicitly pins `http_options=types.HttpOptions(api_version="v1beta")` and wraps `session.receive()` in a multi-turn loop so post-`tool_call` spoken responses stream cleanly across turns.
+- **Gemini Live Dual-Transport Session (`gemini_live.py`):** Supports both Google AI Studio (`GEMINI_API_KEY`, `api_version="v1beta"`) and **Vertex AI Enterprise ADC (`USE_VERTEXAI=true`, `VERTEXAI_PROJECT`, `VERTEXAI_LOCATION=asia-south1`, `v1beta1`)**, wrapping `session.receive()` in a multi-turn loop so post-`tool_call` spoken responses stream cleanly across turns.
 
 ### Package Layout
 

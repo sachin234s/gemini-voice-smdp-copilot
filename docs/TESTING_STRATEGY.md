@@ -11,7 +11,7 @@ Because a live GSMA SM-DP+ and hardware HSM are not running locally—and CI run
 | **Unit (`tests/unit/`)** | Redactor, HITL diff-hash policy, CERT-In hash chain, TCA ASN.1 curve validator, `BoundedTtlCache`, sliding-window rate limiter (`429`), pagination bounds (`422`), `AgentToolDispatcher`, HTTP `404`/`409`, pre-launch web routes (`/privacy.html`, `/terms.html`, `/robots.txt`, `/sitemap.xml`, `/favicon.ico`, custom HTML `404.html`) | None | `pytest tests/unit` | ≥ 95% |
 | **Integration (`tests/integration/`)** | SM-DP+/TCA SQLite simulator, ECDSA crypto vault, FastAPI ASGI routes, WebSocket voice relay + barge-in | None (in-process ASGI + temp SQLite + Fake Live Session) | `pytest tests/integration` | ≥ 90% |
 | **End-to-End (`tests/e2e/`)** | Full 4-turn noisy Bengaluru NOC workflow (WS audio -> tools -> exception -> Tier-3 MFA -> ES2+ release -> post-patch ES9+ verification -> cert rotation -> CERT-In audit) | None (full local stack) | `pytest tests/e2e` | Key critical path 100% |
-| **Live Smoke (`@pytest.mark.live_gemini`)** | Real `gemini-3.8-live` (`v1beta`) session executing live `tool_call` and streaming post-tool audio/transcript | `GEMINI_API_KEY` (env or `.env`) | `pytest -m live_gemini -v` | Pre-demo verification |
+| **Live Smoke (`@pytest.mark.live_gemini`)** | Real `gemini-3.8-live` (`v1beta` / Vertex AI `v1beta1`) session executing live `tool_call` and streaming post-tool audio/transcript | `GEMINI_API_KEY` or `USE_VERTEXAI=true` + `VERTEXAI_PROJECT` | `pytest -m live_gemini -v` | Pre-demo verification |
 
 ---
 

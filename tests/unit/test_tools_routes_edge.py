@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,8 +12,10 @@ from fastapi.testclient import TestClient
 from rspm_voice_noc.adapters.cache import BoundedTtlCache
 from rspm_voice_noc.adapters.container import AppContainer
 from rspm_voice_noc.api.main import create_app
+from rspm_voice_noc.config import Settings
 from rspm_voice_noc.domain.exceptions import NotFoundError
 from rspm_voice_noc.domain.models import EccCurve, EsLogEntry, SgpMode
+from rspm_voice_noc.voice.gemini_live import GeminiLiveSessionAdapter
 from rspm_voice_noc.voice.tools import AgentToolDispatcher
 
 
@@ -203,3 +207,69 @@ def test_prelaunch_web_pages_assets_and_custom_404(container: AppContainer) -> N
     api_404 = client.get("/api/does-not-exist", headers={"Accept": "text/html"})
     assert api_404.status_code == 404
     assert api_404.json()["detail"] == "Not Found"
+
+
+@pytest.mark.asyncio
+async def test_vertexai_enterprise_mode_config_health_ws_and_adapter(
+    container: AppContainer,
+) -> None:
+    vertex_settings = Settings(
+        use_vertexai=True,
+        vertexai_project="gemini-voice-smdp-copilot",
+        vertexai_location="asia-south1",
+        gemini_api_key="",
+        data_dir=container.settings.data_dir,
+    )
+    assert vertex_settings.gemini_backend_name() == "vertexai"
+    assert vertex_settings.is_gemini_configured() is True
+
+    app = create_app(
+        settings=vertex_settings,
+        container=AppContainer.build(vertex_settings, in_memory=True),
+    )
+    client = TestClient(app)
+    health = client.get("/health")
+    assert health.status_code == 200
+    body = health.json()
+    assert body["gemini_backend"] == "vertexai"
+    assert body["vertexai_location"] == "asia-south1"
+    assert body["gemini_configured"] is True
+
+    missing_proj_settings = Settings(
+        use_vertexai=True,
+        vertexai_project="",
+        gemini_api_key="",
+        data_dir=container.settings.data_dir,
+    )
+    assert missing_proj_settings.is_gemini_configured() is False
+    bad_container = AppContainer.build(missing_proj_settings, in_memory=True)
+    bad_app = create_app(settings=missing_proj_settings, container=bad_container)
+    bad_client = TestClient(bad_app)
+    with bad_client.websocket_connect("/ws/voice") as ws:
+        err = ws.receive_json()
+        assert err["type"] == "error"
+        assert "VERTEXAI_PROJECT" in err["message"]
+
+    with pytest.raises(ValueError, match="VERTEXAI_PROJECT"):
+        async with GeminiLiveSessionAdapter.connect(use_vertexai=True, vertexai_project=""):
+            pass
+
+    @asynccontextmanager
+    async def fake_connect(**kwargs: object):
+        yield MagicMock()
+
+    mock_client = MagicMock()
+    mock_client.aio.live.connect = fake_connect
+    with patch("rspm_voice_noc.voice.gemini_live.genai.Client", return_value=mock_client) as ctor:
+        async with GeminiLiveSessionAdapter.connect(
+            use_vertexai=True,
+            vertexai_project="gemini-voice-smdp-copilot",
+            vertexai_location="asia-south1",
+            model="gemini-3.8-live",
+        ) as session:
+            assert isinstance(session, GeminiLiveSessionAdapter)
+        ctor.assert_called_once_with(
+            vertexai=True,
+            project="gemini-voice-smdp-copilot",
+            location="asia-south1",
+        )

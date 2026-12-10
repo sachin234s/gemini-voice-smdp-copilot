@@ -37,7 +37,7 @@ This application unifies the entire workflow into one safe workbench:
 ## 3. Step-by-Step: How to Resolve a Live Outage
 
 ### Option A — Using Voice (`Start Live Mic`) or Text Prompts
-1. **Configure your API key** in `.env` (`GEMINI_API_KEY=...`) and open `http://127.0.0.1:8010`.
+1. **Configure Gemini credentials** in `.env`: set `GEMINI_API_KEY=...` (Developer API) **or** set `USE_VERTEXAI=true`, `VERTEXAI_PROJECT=<your-gcp-project>`, `VERTEXAI_LOCATION=asia-south1` (Vertex AI Enterprise ADC), then open `http://127.0.0.1:8010`.
 2. **Check Echo Guard before clicking `Start Live Mic`:**
    - **Using laptop speakers (no headphones):** Keep **`Echo Guard` CHECKED** (default). It pauses mic upload while Gemini speaks so Gemini does not hear its own voice and repeat itself.
    - **Using headphones (for mid-sentence barge-in):** You can **uncheck `Echo Guard`** to interrupt Gemini mid-sentence.
@@ -69,7 +69,7 @@ This application unifies the entire workflow into one safe workbench:
 
 | Symptom | Cause & Fix |
 |---|---|
-| `GEMINI_API_KEY is not configured` in transcript | Copy `.env.example` to `.env`, set `GEMINI_API_KEY=...`, and restart `uvicorn`. |
+| `GEMINI_API_KEY is not configured` or `No Vertex Project` | Set `GEMINI_API_KEY=...` in `.env`, **or** set `USE_VERTEXAI=true` + `VERTEXAI_PROJECT=...`, and restart `uvicorn`. |
 | Gemini repeats answers or cuts itself off | Enable **`Echo Guard`** when using laptop speakers, or wear headphones before unchecking it. |
 | `403 Invalid L2 MFA PIN` | Use the configured PIN (demo default is `258096`). |
 | `429 Rate Limit` message | Slow down rapid retries (`120/min` read, `30/min` write/MFA cap) and wait for `Retry-After`. |

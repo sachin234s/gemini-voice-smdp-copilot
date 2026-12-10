@@ -24,14 +24,27 @@ class GeminiLiveSessionAdapter:
     @asynccontextmanager
     async def connect(
         cls,
-        api_key: str,
+        api_key: str = "",
         model: str = "gemini-3.8-live",
+        *,
+        use_vertexai: bool = False,
+        vertexai_project: str = "",
+        vertexai_location: str = "asia-south1",
     ) -> AsyncIterator[GeminiLiveSessionAdapter]:
-        """Open a bidirectional Gemini Live session using GEMINI_API_KEY."""
-        client = genai.Client(
-            api_key=api_key,
-            http_options=types.HttpOptions(api_version="v1beta"),
-        )
+        """Open a bidirectional Gemini Live session via Developer API or Vertex AI ADC."""
+        if use_vertexai:
+            if not vertexai_project.strip():
+                raise ValueError("VERTEXAI_PROJECT is required when USE_VERTEXAI=true")
+            client = genai.Client(
+                vertexai=True,
+                project=vertexai_project.strip(),
+                location=vertexai_location.strip() or "asia-south1",
+            )
+        else:
+            client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(api_version="v1beta"),
+            )
         config = types.LiveConnectConfig(
             response_modalities=[types.Modality.AUDIO],
             input_audio_transcription=types.AudioTranscriptionConfig(),

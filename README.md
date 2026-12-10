@@ -28,7 +28,7 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 
 cp .env.example .env
-# Edit .env and set GEMINI_API_KEY=... (optional for offline/simulator mode)
+# Edit .env and set GEMINI_API_KEY=... OR USE_VERTEXAI=true + VERTEXAI_PROJECT=... (optional for offline/simulator mode)
 
 uvicorn rspm_voice_noc.api.main:app --host 127.0.0.1 --port 8010
 ```
@@ -61,4 +61,4 @@ pytest -m live_gemini -v
 - [Security & Indian Regulatory Compliance](docs/SECURITY_COMPLIANCE.md)
 - [Integration & End-to-End Testing Strategy](docs/TESTING_STRATEGY.md)
 - [Architecture Decision Records](docs/ADR/)
-- Pitch decks (`presentations/project_ppt.pptx`), demo script ([DEMO_SCRIPT.md](presentations/demo/DEMO_SCRIPT.md)), and under-2-minute narrated demo (`presentations/demo/rspm_noc_demo.mp4` / `.wav`) are stored in `presentations/`.
+- Pitch decks (`presentations/project_ppt.pptx`), demo script ([DEMO_SCRIPT.md](presentations/demo/DEMO_SCRIPT.md)), and narrated walkthrough demo (`presentations/demo/rspm_noc_demo.mp4` / `.wav`) are stored in `presentations/`.

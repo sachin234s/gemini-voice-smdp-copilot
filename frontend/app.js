@@ -39,6 +39,8 @@ let traceTotal = 0;
 let wasSpeaking = false;
 let silenceTimer = null;
 let geminiConfigured = false;
+let geminiBackend = "developer_api";
+let vertexAiLocation = null;
 
 const MAX_TRANSCRIPT_NODES = 120;
 const MAX_TRACE_NODES = 100;
@@ -284,15 +286,25 @@ function renderStagedDiff(diff) {
 function updateStandbyTag() {
   wsDot.classList.remove("live");
   if (geminiConfigured) {
-    wsStateTag.textContent = "Ready (Standby)";
-    wsStateTag.className = "tag tag-sage has-tooltip";
-    wsStateTag.dataset.tooltip =
-      "Gemini 3.8 Live API key is configured. WebSocket /ws/voice stays in standby until you click 'Start Live Mic' or send a prompt, saving idle session quota.";
+    if (geminiBackend === "vertexai") {
+      const regionLabel = vertexAiLocation || "asia-south1";
+      wsStateTag.textContent = "Vertex AI (Standby)";
+      wsStateTag.className = "tag tag-sage has-tooltip";
+      wsStateTag.dataset.tooltip =
+        `Vertex AI Enterprise Gemini Live (${regionLabel}) authenticated via GCP Workload Identity ADC. WebSocket /ws/voice stays in standby until you click 'Start Live Mic' or send a prompt.`;
+    } else {
+      wsStateTag.textContent = "Ready (Standby)";
+      wsStateTag.className = "tag tag-sage has-tooltip";
+      wsStateTag.dataset.tooltip =
+        "Gemini 3.8 Live API key is configured. WebSocket /ws/voice stays in standby until you click 'Start Live Mic' or send a prompt, saving idle session quota.";
+    }
   } else {
-    wsStateTag.textContent = "No API Key";
+    wsStateTag.textContent = geminiBackend === "vertexai" ? "No Vertex Project" : "No API Key";
     wsStateTag.className = "tag tag-amber has-tooltip";
     wsStateTag.dataset.tooltip =
-      "GEMINI_API_KEY is not set in .env. Add a key to enable live voice, or use 'Run Guided 4-Turn Demo' and Tabs 1-3 offline.";
+      geminiBackend === "vertexai"
+        ? "USE_VERTEXAI=true is enabled, but VERTEXAI_PROJECT is unset. Set VERTEXAI_PROJECT in .env/Cloud Run or use 'Run Guided 4-Turn Demo' offline."
+        : "GEMINI_API_KEY is not set in .env (or enable USE_VERTEXAI=true). Add credentials for live voice, or use 'Run Guided 4-Turn Demo' and Tabs 1-3 offline.";
   }
 }
 
@@ -300,6 +312,8 @@ async function loadHealth() {
   const { ok, data: h } = await fetchJsonSafe("/health");
   if (!ok) return;
   geminiConfigured = Boolean(h.gemini_configured);
+  geminiBackend = h.gemini_backend || "developer_api";
+  vertexAiLocation = h.vertexai_location || null;
   document.getElementById("regionBadge").textContent = `${h.gcp_region} • Zero-PII (${h.rspm_mode})`;
   if (!ws || ws.readyState !== WebSocket.OPEN) {
     updateStandbyTag();

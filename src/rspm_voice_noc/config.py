@@ -33,6 +33,18 @@ class Settings(BaseSettings):
     )
 
     gemini_api_key: str = Field(default="", description="Google AI Studio Gemini API key")
+    use_vertexai: bool = Field(
+        default=False,
+        description="Route Gemini Live through Vertex AI Enterprise ADC in asia-south1",
+    )
+    vertexai_project: str = Field(
+        default="",
+        description="GCP Project ID for Vertex AI Enterprise Live API (fallback: gcp_project)",
+    )
+    vertexai_location: str = Field(
+        default="asia-south1",
+        description="Vertex AI Live endpoint region for DPDP data residency",
+    )
     gemini_live_model: str = Field(
         default="gemini-3.8-live",
         description="Gemini Live model identifier",
@@ -49,6 +61,16 @@ class Settings(BaseSettings):
     rate_limit_read_per_min: int = Field(default=120, ge=5, le=10000)
     rate_limit_write_per_min: int = Field(default=30, ge=2, le=5000)
     log_cache_ttl_seconds: float = Field(default=5.0, ge=0.0, le=300.0)
+
+    def gemini_backend_name(self) -> Literal["vertexai", "developer_api"]:
+        """Return active Gemini transport mode ('vertexai' or 'developer_api')."""
+        return "vertexai" if self.use_vertexai else "developer_api"
+
+    def is_gemini_configured(self) -> bool:
+        """Return True when active Gemini auth credentials (Vertex AI or API key) are set."""
+        if self.use_vertexai:
+            return bool(self.vertexai_project.strip())
+        return bool(self.gemini_api_key.strip())
 
     def resolved_mfa_pin_hash(self) -> str:
         """Return configured PBKDF2 PIN hash, or demo default ('258096') in simulator mode."""
