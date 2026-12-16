@@ -154,3 +154,47 @@ class CertInAuditRecord(BaseModel):
     details: dict[str, Any]
     prev_hash: str
     entry_hash: str
+
+
+class DryRunEvaluation(BaseModel):
+    """Pre-flight dry-run evaluation of a candidate TCA template before staging."""
+
+    model_config = ConfigDict(frozen=True)
+
+    template_id: str
+    passed: bool
+    score: int
+    checks: list[str]
+    rejection_reasons: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ReasoningStep(BaseModel):
+    """Single traceable Think -> Act -> Observe -> Verify agent reasoning step."""
+
+    model_config = ConfigDict(frozen=True)
+
+    step_no: int
+    phase: str
+    hypothesis: str
+    tool_used: str
+    observation: str
+    decision: str
+
+
+class AutonomousInvestigationReport(BaseModel):
+    """Structured multi-step investigation, blast-radius, dry-run, and recovery plan."""
+
+    model_config = ConfigDict(frozen=True)
+
+    investigation_id: str
+    goal: str
+    scenario_detected: str
+    recommended_action: str
+    blast_radius_summary: str
+    compound_risks: list[str] = Field(default_factory=list)
+    steps: list[ReasoningStep]
+    candidates_evaluated: list[DryRunEvaluation]
+    staged_diff: StagedProfileDiff | None = None
+    executive_summary: str
+    created_at_utc: datetime

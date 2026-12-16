@@ -10,6 +10,10 @@ from google.genai import types
 from rspm_voice_noc.adapters.container import AppContainer
 from rspm_voice_noc.domain.exceptions import RspmError
 from rspm_voice_noc.domain.models import EccCurve, HitlTier
+from rspm_voice_noc.voice.agentic_planner import (
+    AutonomousNocInvestigator,
+    evaluate_tca_candidate,
+)
 
 SYSTEM_INSTRUCTION = (
     "You are the RSPM Voice NOC Co-Pilot for Indian Telecom NOC war-rooms and Field IoT.\n"
@@ -22,8 +26,11 @@ SYSTEM_INSTRUCTION = (
     "- NEVER repeat an identical answer or prompt from earlier in the session. If audio is "
     "unclear or empty background noise, ask one brief clarifying question once and wait.\n"
     "- Support mid-sentence interruptions gracefully: pivot immediately to new instructions.\n"
+    "- When given a broad goal ('why are activations dropping?', 'find root cause and plan'), "
+    "call run_autonomous_investigation to check blast radius, certs, dry-runs, and risks.\n"
     "- Follow the 3-Tier Safety Boundary strictly:\n"
-    "  - Tier 1 (Autonomous Read): Call query_es9_logs, check_hsm_cert, list_tca_templates.\n"
+    "  - Tier 1 (Autonomous Read): query_es9_logs, check_hsm_cert, list_tca_templates, "
+    "dry_run_tca_candidate.\n"
     "  - Tier 2 (Sandbox Stage + Spoken Read-Back): When fixing a curve mismatch "
     "(e.g. secp256r1 -> brainpoolP256r1), call stage_profile_diff and read the staged "
     "template ID, curve change, and diff summary aloud.\n"
@@ -123,6 +130,41 @@ def build_tool_declarations() -> list[types.FunctionDeclaration]:
                 required=["staging_id"],
             ),
         ),
+        types.FunctionDeclaration(
+            name="dry_run_tca_candidate",
+            description=(
+                "Run a sandbox dry-run compatibility check on a TCA template candidate against "
+                "eUICC OS curve requirements, SGP.32 slice support, NVM regressions, and PKI certs."
+            ),
+            behavior=types.Behavior.NON_BLOCKING,
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "candidate_template_id": types.Schema(type=types.Type.STRING),
+                    "target_vendor": types.Schema(type=types.Type.STRING),
+                    "target_curve": types.Schema(type=types.Type.STRING),
+                },
+                required=["candidate_template_id", "target_vendor", "target_curve"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="run_autonomous_investigation",
+            description=(
+                "Execute multi-step autonomous root-cause investigation: correlate telemetry blast "
+                "radius, inspect HSM certs, dry-run all template candidates, and stage a safe fix."
+            ),
+            behavior=types.Behavior.NON_BLOCKING,
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "goal": types.Schema(
+                        type=types.Type.STRING,
+                        description="High-level NOC investigation goal from the engineer",
+                    ),
+                },
+                required=["goal"],
+            ),
+        ),
     ]
 
 
@@ -186,6 +228,32 @@ class AgentToolDispatcher:
                     "next_step": "Read diff_summary aloud and request L2 MFA PIN in HITL console.",
                 }
                 extra_ui["staged_diff"] = staged_dict
+            elif name == "dry_run_tca_candidate":
+                tpl = self._c.tca.get_template(str(args["candidate_template_id"]))
+                curve = self._parse_curve(
+                    str(args.get("target_curve", EccCurve.BRAINPOOL_P256R1.value))
+                )
+                recent_codes = {
+                    e.error_code
+                    for e in self._c.smdp.query_logs(limit=20)
+                    if e.status == "FAILED" and e.error_code
+                }
+                ev = evaluate_tca_candidate(
+                    self._c, tpl, str(args.get("target_vendor", "Vendor X")), curve, recent_codes
+                )
+                payload = {"evaluation": ev.model_dump(mode="json")}
+            elif name == "run_autonomous_investigation":
+                tier = HitlTier.TIER2_SPOKEN_READBACK_STAGE
+                report = AutonomousNocInvestigator(self._c).investigate(
+                    goal=str(args.get("goal", "Investigate recent outage")),
+                    auto_stage=True,
+                    correlation_id=correlation_id,
+                )
+                report_dict = report.model_dump(mode="json")
+                payload = {"investigation": report_dict}
+                extra_ui["investigation"] = report_dict
+                if report_dict.get("staged_diff") is not None:
+                    extra_ui["staged_diff"] = report_dict["staged_diff"]
             elif name == "request_crypto_sign_release":
                 tier = HitlTier.TIER3_HARD_MFA_SIGN
                 release = self._c.hitl.authorize_and_release(
@@ -214,7 +282,7 @@ class AgentToolDispatcher:
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         scrubbed_payload = self._c.redactor.scrub_value(payload)
 
-        if name != "request_crypto_sign_release":
+        if name not in ("request_crypto_sign_release", "run_autonomous_investigation"):
             self._c.audit.append(
                 correlation_id=correlation_id,
                 actor="voice_agent",

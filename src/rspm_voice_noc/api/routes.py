@@ -16,6 +16,7 @@ from rspm_voice_noc.domain.exceptions import (
     TamperDetectedError,
 )
 from rspm_voice_noc.domain.models import EccCurve, HitlTier
+from rspm_voice_noc.voice.agentic_planner import AutonomousNocInvestigator
 from rspm_voice_noc.voice.gemini_live import GeminiLiveSessionAdapter
 from rspm_voice_noc.voice.relay import run_voice_relay
 from rspm_voice_noc.voice.tools import AgentToolDispatcher
@@ -52,6 +53,19 @@ class VerifyDownloadRequest(BaseModel):
     """Request to run a simulated ES9+/eIM verification download against a template."""
 
     template_id: str = Field(min_length=2, max_length=64)
+
+
+class ScenarioSwitchRequest(BaseModel):
+    """Request to switch simulator outage scenario."""
+
+    scenario: str = Field(min_length=3, max_length=64)
+
+
+class AutonomousInvestigateRequest(BaseModel):
+    """Goal-driven autonomous NOC investigation request."""
+
+    goal: str = Field(min_length=4, max_length=400)
+    auto_stage: bool = Field(default=True)
 
 
 def _container(request: Request) -> AppContainer:
@@ -150,6 +164,39 @@ def verify_smdp_download(request: Request, body: VerifyDownloadRequest) -> dict[
         details={"template_id": tpl.template_id, "log_id": scrubbed.log_id},
     )
     return {"log": scrubbed.model_dump(mode="json")}
+
+
+@router.post("/api/smdp/scenario")
+def switch_simulator_scenario(request: Request, body: ScenarioSwitchRequest) -> dict[str, Any]:
+    """Switch active simulator telemetry between realistic NOC incident scenarios."""
+    c = _container(request)
+    try:
+        res = c.smdp.inject_incident_scenario(body.scenario)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    c.audit.append(
+        correlation_id=f"scn_{uuid.uuid4().hex[:8]}",
+        actor="noc_console",
+        tier=HitlTier.TIER1_AUTO_READ,
+        action="switch_incident_scenario",
+        outcome="SCENARIO_ACTIVE",
+        details={"scenario": body.scenario},
+    )
+    return res
+
+
+@router.post("/api/agent/investigate")
+def run_autonomous_investigation(
+    request: Request,
+    body: AutonomousInvestigateRequest,
+) -> dict[str, Any]:
+    """Run Think -> Probe -> Dry-Run -> Plan autonomous NOC investigation."""
+    c = _container(request)
+    report = AutonomousNocInvestigator(c).investigate(
+        goal=body.goal,
+        auto_stage=body.auto_stage,
+    )
+    return {"investigation": report.model_dump(mode="json")}
 
 
 @router.get("/api/staged")

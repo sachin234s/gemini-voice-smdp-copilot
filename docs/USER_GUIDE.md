@@ -54,8 +54,10 @@ This application unifies the entire workflow into one safe workbench:
    - Click **`Run Post-Patch ES9+ Verification Download`** inside the green release box (or test any template from the catalog).
    - A simulated `ES9+/eIM` download runs against `MA_5G_IOT_VENDORX_V3`, records a **`SUCCESS`** entry in Tab 1, and flips the top incident pill to **`INC-MH-811 • RESOLVED (Verified)`**.
 
-### Option B — Using Direct UI Controls or Guided 4-Turn Demo (No Mic Needed)
-- Click **`Run Guided 4-Turn Demo`** at the top-right of the tabs bar, **or** use **`Stage Brainpool Patch →`** / **`Fix Curve →`** directly in **Tab 1**, then complete Step 4 (`258096`) and Step 5 above.
+### Option B — Autonomous Agent Investigation & Multi-Scenario Testing (No Mic Needed)
+- Click **`Autonomous Plan →`** at the top-right of the tabs bar (or the **`Autonomous Root Cause + Plan`** chip) to watch the agent autonomously eliminate unaffected vendors, flag `<48h` HSM cert expiry as a compound risk, run a counter-factual dry-run rejecting incompatible templates (`DL_LEGACY_4G_V1`, `MH_IOT_V2`), and stage `MA_5G_IOT_VENDORX_V3` in Tab 4.
+- In **Tab 1**, switch **Outage Scenario** to **`2. Canary NVM Regression (8.2.4)`** and click **Load Scenario**, then click **`Autonomous Plan →`** to watch the agent reject forward curve patches and recommend an emergency rollback to `MH_IOT_V2`.
+- Or click **`Run Guided 4-Turn Demo`**, **`Stage Brainpool Patch →`**, / **`Fix Curve →`** directly in **Tab 1**, then complete Step 4 (`258096`) and Step 5 above.
 
 ---
 

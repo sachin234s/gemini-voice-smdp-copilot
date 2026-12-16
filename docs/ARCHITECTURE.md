@@ -43,7 +43,7 @@ flowchart TD
 | `src/rspm_voice_noc/ports/` | `typing.Protocol` contracts decoupling business logic from infrastructure. |
 | `src/rspm_voice_noc/security/` | Deterministic Indian PII/key redactor, 3-Tier HITL policy + bounded diff-hash MFA gate, streaming SHA-256 CERT-In audit logger (`fetchmany`), and `SlidingWindowRateLimiter`. |
 | `src/rspm_voice_noc/adapters/` | `BoundedTtlCache` (`OrderedDict` L1 TTL+LRU), WAL/indexed SQLite SM-DP+ simulator, bounded TCA v3.3 template/curve engine, ECDSA (`NIST P-256` & `BrainpoolP256r1`) vault + cert rotation, and DI container. |
-| `src/rspm_voice_noc/voice/` | `gemini-3.8-live` session wrapper, `NON_BLOCKING` function declarations, payload-capped tool dispatcher, and WebSocket relay with barge-in + frame-rate/size guards. |
+| `src/rspm_voice_noc/voice/` | `gemini-3.8-live` dual-transport adapter (`v1beta` / Vertex AI `v1beta1`), `NON_BLOCKING` function declarations, `AutonomousNocInvestigator` (multi-step blast-radius triage + counter-factual dry-run planner), and WebSocket relay with barge-in guards. |
 | `src/rspm_voice_noc/api/` | FastAPI app factory, security headers + sliding-window rate-limit middleware (`429`), bounded REST routes (`/api/logs`, `/api/templates`, `/api/staged`, `/api/hitl/*`, `/api/smdp/verify-download`, `/api/certs/*/rotate`, `/api/audit`), and static frontend mount. |
 
 ---
@@ -55,7 +55,7 @@ Today (`RSPM_MODE=simulator`), persistence is split across **two WAL-enabled, in
 
 | Store / File | Owner Class | Tables / Structures | What It Holds |
 |---|---|---|---|
-| `data/smdp_sim.sqlite` | `SimulatorSmdpAdapter` | `es_transaction_logs`, `es2_release_orders` (with composite `(status, circle, vendor, timestamp_utc DESC)` indexes) | Synthetic GSMA SGP.22 (`ES2+`/`ES9+`) & SGP.32 (`eIM`) logs, verification download results, and `ReleaseProfile` orders |
+| `data/smdp_sim.sqlite` | `SimulatorSmdpAdapter`, `TcaTemplateEngine` | `es_transaction_logs`, `es2_release_orders`, `tca_staged_diffs`, `tca_custom_templates` | Synthetic GSMA SGP.22/32 logs (`compound_curve_cert` & `canary_nvm_regression`), `ES2+` release orders, and persisted sandbox `StagedProfileDiff` records |
 | `data/certin_audit.sqlite` | `CertInHashChainAuditLogger` | `certin_audit_log` (indexed on `(correlation_id, seq DESC)`) | Append-only, UTC+IST, SHA-256 hash-chained (`prev_hash` -> `entry_hash`) CERT-In audit trail verified via `fetchmany(500)` streaming |
 | Process RAM (`OrderedDict`) | `TcaTemplateEngine` | `_templates`, bounded `_staged` (`max_staged=500`) | TCA v3.3 base/cloned templates and sandbox-staged `StagedProfileDiff` records |
 | Process RAM (`OrderedDict`) | `HitlPolicyEngine`, `LocalCryptoVaultAdapter` | `_tokens`, `_consumed_tokens` (`max_tokens=2000` + TTL pruning), `_keys`, `_certs` | Single-use MFA tokens (`120s` TTL), replay-prevention set, ECDSA private keys, and HSM cert metadata |

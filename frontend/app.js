@@ -24,6 +24,7 @@ const stageFormError = document.getElementById("stageFormError");
 const mfaFormError = document.getElementById("mfaFormError");
 const resolutionConfirmBox = document.getElementById("resolutionConfirmBox");
 const cookieNotice = document.getElementById("cookieNotice");
+const agentReasoningBox = document.getElementById("agentReasoningBox");
 
 let ws = null;
 let micCtx = null;
@@ -243,6 +244,10 @@ function appendTrace(trace) {
   });
   toolTraceLog.prepend(div);
   pruneChildNodes(toolTraceLog, MAX_TRACE_NODES, false);
+  if (trace.investigation) {
+    renderInvestigationReport(trace.investigation);
+    if (!trace.staged_diff) switchTab("trace");
+  }
   if (trace.staged_diff) {
     renderStagedDiff(trace.staged_diff);
     switchTab("tca");
@@ -250,6 +255,62 @@ function appendTrace(trace) {
   if (trace.tool === "query_es9_logs") loadLogs();
   if (trace.tool === "check_hsm_cert") loadCerts();
   loadAudit();
+}
+
+function renderInvestigationReport(inv) {
+  agentReasoningBox.classList.remove("hidden");
+  const isRollback = inv.scenario_detected === "canary_nvm_regression";
+  const badgeClass = isRollback ? "tag-red" : "tag-sage";
+  const candsHtml = (inv.candidates_evaluated || [])
+    .map(
+      (c) => `
+      <div class="cand-card ${c.passed ? "pass" : "fail"}">
+        <div><strong>${escapeHtml(c.template_id)}</strong> • Score ${c.score}/100 • ${c.passed ? "PASSED DRY-RUN" : "REJECTED"}</div>
+        <div style="margin-top:4px;">${escapeHtml((c.rejection_reasons && c.rejection_reasons[0]) || (c.checks && c.checks[0]) || "")}</div>
+        ${c.warnings && c.warnings.length ? `<div style="margin-top:3px;color:#9a3412;">⚠ ${escapeHtml(c.warnings[0])}</div>` : ""}
+      </div>`
+    )
+    .join("");
+  const stepsHtml = (inv.steps || [])
+    .map(
+      (s) => `
+      <div class="step-item">
+        <div><strong>STEP ${s.step_no} • ${escapeHtml(s.phase)}</strong> • <code>${escapeHtml(s.tool_used)}</code></div>
+        <div><em>Hypothesis:</em> ${escapeHtml(s.hypothesis)}</div>
+        <div><em>Observation:</em> ${escapeHtml(s.observation)}</div>
+        <div><em>Decision:</em> <strong>${escapeHtml(s.decision)}</strong></div>
+      </div>`
+    )
+    .join("");
+  const riskHtml = (inv.compound_risks || []).length
+    ? `<div class="risk-banner"><strong>Compound Risk Detected:</strong> ${escapeHtml(inv.compound_risks.join(" | "))}</div>`
+    : "";
+
+  agentReasoningBox.innerHTML = `
+    <div class="agent-plan-head">
+      <div><strong>Autonomous Agent Investigation</strong> • <code>${escapeHtml(inv.scenario_detected)}</code></div>
+      <span class="tag ${badgeClass}">${escapeHtml(inv.recommended_action)}</span>
+    </div>
+    <div><strong>Goal:</strong> ${escapeHtml(inv.goal)}</div>
+    <div style="margin-top:4px;"><strong>Blast Radius:</strong> ${escapeHtml(inv.blast_radius_summary)}</div>
+    <div style="margin-top:4px;"><strong>Plan:</strong> ${escapeHtml(inv.executive_summary)}</div>
+    ${riskHtml}
+    <div class="step-timeline">${stepsHtml}</div>
+    ${candsHtml ? `<div><strong>Counter-Factual Dry-Run Tournament:</strong><div class="candidate-grid">${candsHtml}</div></div>` : ""}
+    <div class="confirm-actions">
+      ${inv.staged_diff ? `<button type="button" class="btn btn-primary btn-sm" id="btnInvToMfa">Open Staged Patch in MFA Gate (Tab 2) →</button>` : ""}
+      ${(inv.compound_risks || []).length ? `<button type="button" class="btn btn-outline btn-sm" id="btnInvToCerts">Rotate Expiring Cert (Tab 3) →</button>` : ""}
+    </div>
+  `;
+  const mfaBtn = document.getElementById("btnInvToMfa");
+  if (mfaBtn && inv.staged_diff) {
+    mfaBtn.addEventListener("click", () => {
+      renderStagedDiff(inv.staged_diff);
+      switchTab("tca");
+    });
+  }
+  const certBtn = document.getElementById("btnInvToCerts");
+  if (certBtn) certBtn.addEventListener("click", () => switchTab("security"));
 }
 
 function renderStagedDiff(diff) {
@@ -334,6 +395,7 @@ async function loadLogs() {
   const logs = (data.logs || []).slice(0, MAX_LOG_ROWS);
 
   const failedMh = logs.filter((l) => l.status === "FAILED" && l.circle === "Maharashtra");
+  const nvmFail = failedMh.some((l) => l.error_code === "8.2.4");
   const verifiedPass = logs.some((l) => l.log_id.startsWith("es9_ver_") && l.status === "SUCCESS");
 
   if (verifiedPass) {
@@ -342,6 +404,15 @@ async function loadLogs() {
     rcaCallout.className = "rca-callout resolved";
     rcaCallout.innerHTML = `<div><strong>Fix Verified on ES9+ Simulator:</strong> Patched template <code>${escapeHtml(currentReleasedTemplateId || "MA_5G_IOT_VENDORX_V3")}</code> succeeded with <code>brainpoolP256r1</code> over GSMA CI mTLS.</div>`;
     setActiveStep(5);
+  } else if (nvmFail) {
+    incidentBadge.textContent = `INC-MH-824 • CANARY NVM REGRESSION`;
+    incidentBadge.className = "incident-pill incident-open has-tooltip tooltip-left";
+    rcaCallout.className = "rca-callout";
+    rcaCallout.innerHTML = `
+      <div><strong>Canary Regression (Error 8.2.4):</strong> <code>MH_5G_HEAVY_V4</code> exceeds eUICC free NVM (18KB &lt; 34KB). Forward curve patch unsafe—run Autonomous Plan for rollback analysis.</div>
+      <button class="btn btn-sage btn-sm" id="btnRcaAutonomous">Run Autonomous Plan →</button>
+    `;
+    document.getElementById("btnRcaAutonomous").addEventListener("click", () => runAutonomousInvestigationFlow());
   } else if (failedMh.length > 0) {
     incidentBadge.textContent = `INC-MH-811 • ACTIVE OUTAGE (${failedMh.length} Failed)`;
     incidentBadge.className = "incident-pill incident-open has-tooltip tooltip-left";
@@ -352,6 +423,8 @@ async function loadLogs() {
     `;
     document.getElementById("btnQuickFix").addEventListener("click", () => quickStagePatch());
   } else {
+    incidentBadge.textContent = "NOC TELEMETRY • NOMINAL";
+    incidentBadge.className = "incident-pill incident-resolved has-tooltip tooltip-left";
     rcaCallout.className = "rca-callout resolved";
     rcaCallout.innerHTML = `<div><strong>No active failures</strong> matching the current filter.</div>`;
   }
@@ -567,7 +640,10 @@ document.getElementById("btnApproveMfa").addEventListener("click", async () => {
   );
   const { ok, data } = res;
   if (!ok) {
-    const errMsg = data.detail || "MFA denied";
+    const rawDetail = data.detail || "MFA denied";
+    const errMsg = rawDetail.includes("not found")
+      ? `${rawDetail} — instance restarted or diff expired. Click 'Stage Patch in Sandbox (Tier 2)' to re-stage cleanly.`
+      : rawDetail;
     showInlineError(mfaFormError, errMsg, pinInput);
     appendTranscript("error", "Tier-3 MFA", errMsg);
     return;
@@ -816,6 +892,58 @@ document.getElementById("textForm").addEventListener("submit", async (e) => {
 
 document.querySelectorAll(".chip").forEach((chip) => {
   chip.addEventListener("click", () => sendPromptText(chip.dataset.prompt));
+});
+
+async function runAutonomousInvestigationFlow(
+  goal = "Maharashtra activations dropped in the last 30 mins — isolate blast radius, correlate HSM certs, dry-run candidates, and prepare a safe recovery plan."
+) {
+  setActiveStep(1);
+  appendTranscript("user", "Goal (Autonomous Agent)", goal);
+  const btn = document.getElementById("btnRunAutonomous");
+  await withButtonLoading(btn, "Investigating...", async () => {
+    const t0 = performance.now();
+    const { ok, data } = await fetchJsonSafe("/api/agent/investigate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ goal, auto_stage: true }),
+    });
+    if (!ok || !data.investigation) return;
+    const inv = data.investigation;
+    const ms = Math.round(performance.now() - t0);
+    renderInvestigationReport(inv);
+    if (inv.staged_diff) renderStagedDiff(inv.staged_diff);
+    appendTrace({
+      tool: "run_autonomous_investigation",
+      tier: "TIER2_SPOKEN_READBACK_STAGE",
+      outcome: inv.recommended_action,
+      latency_ms: ms,
+      result: inv,
+      investigation: inv,
+      staged_diff: inv.staged_diff,
+    });
+    // Override auto-switch to Tab 2 if user just clicked Autonomous Plan so they see the full Reasoning Timeline first!
+    switchTab("trace");
+    appendTranscript("model", "Autonomous Agent", inv.executive_summary);
+    await loadAudit();
+  });
+}
+
+document.getElementById("btnRunAutonomous").addEventListener("click", () => runAutonomousInvestigationFlow());
+
+document.getElementById("btnApplyScenario").addEventListener("click", async () => {
+  const scenario = document.getElementById("scenarioSelect").value;
+  const btn = document.getElementById("btnApplyScenario");
+  await withButtonLoading(btn, "Loading...", async () => {
+    const { ok, data } = await fetchJsonSafe("/api/smdp/scenario", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scenario }),
+    });
+    if (!ok) return;
+    appendTranscript("barge", "Simulator Scenario", `Switched active outage telemetry to: ${data.title}`);
+    await loadLogs();
+    await loadAudit();
+  });
 });
 
 document.getElementById("btnRunDemo").addEventListener("click", async () => {

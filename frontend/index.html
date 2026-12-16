@@ -123,8 +123,8 @@
 
       <div class="quick-chips">
         <span class="chips-label">Quick NOC Prompts:</span>
+        <button class="chip" data-prompt="Maharashtra mein last 30 mins se activations drop ho rahe hain — root cause, blast radius aur safe dry-run plan nikalo">Autonomous Root Cause + Plan</button>
         <button class="chip" data-prompt="Bhai, Maharashtra Vendor X ke ES9+ failures check karo">Maharashtra failures check karo</button>
-        <button class="chip" data-prompt="Karnataka KA_5G_SA_V3 template Maharashtra Vendor X ke liye brainpoolP256r1 pe stage karo">Clone KA template → Brainpool</button>
         <button class="chip" data-prompt="Vendor X HSM certificate expiry status check maadi">Cert expiry check maadi</button>
       </div>
 
@@ -150,7 +150,10 @@
           <button class="tab has-tooltip tooltip-narrow" data-tab="security" data-tooltip="PKI & Compliance: Check HSM/PKCS#12 cert expiry, trigger +180d rotations, and inspect CERT-In SHA-256 hash-chained records.">3. HSM Certs &amp; CERT-In Audit</button>
           <button class="tab has-tooltip tooltip-narrow" data-tab="trace" data-tooltip="Agent Observability: Inspect live Gemini tool invocations, HITL policy tiers, execution outcomes, and tool latencies.">4. AI Tool Trace <span class="count-badge" id="traceCount">0</span></button>
         </div>
-        <button class="btn btn-outline btn-sm has-tooltip" id="btnRunDemo" data-tooltip="Runs an offline 4-turn Hinglish triage & Brainpool staging simulation without needing a microphone.">Run Guided 4-Turn Demo</button>
+        <div class="tabs-actions">
+          <button class="btn btn-sage btn-sm has-tooltip" id="btnRunAutonomous" data-tooltip="Runs multi-step autonomous investigation: blast radius triage, HSM cert correlation, candidate template dry-run rejection/scoring, and sandbox recovery plan.">Autonomous Plan →</button>
+          <button class="btn btn-outline btn-sm has-tooltip" id="btnRunDemo" data-tooltip="Runs an offline 4-turn Hinglish triage & Brainpool staging simulation without needing a microphone.">Run Guided 4-Turn Demo</button>
+        </div>
       </div>
 
       <!-- TAB 1: Production Logs & RCA -->
@@ -185,6 +188,13 @@
             </select>
           </label>
           <button class="btn btn-secondary btn-sm" id="btnRefreshLogs">Refresh Logs</button>
+          <label>Outage Scenario:
+            <select id="scenarioSelect">
+              <option value="compound_curve_cert">1. Compound Curve + Cert Risk (8.1.1)</option>
+              <option value="canary_nvm_regression">2. Canary NVM Regression (8.2.4)</option>
+            </select>
+          </label>
+          <button class="btn btn-outline btn-sm" id="btnApplyScenario">Load Scenario</button>
         </div>
 
         <div class="table-wrap">
@@ -299,9 +309,10 @@
         </div>
       </div>
 
-      <!-- TAB 4: AI Tool Trace -->
+      <!-- TAB 4: AI Tool Trace & Autonomous Reasoning -->
       <div class="tab-pane" id="tab-trace">
-        <p class="hint">Real-time trace of Gemini Live function calls, latency (ms), and DPDP-scrubbed payloads.</p>
+        <p class="hint">Live multi-step agentic reasoning (Think → Probe → Reject Bad Candidates → Dry-Run Verify → Plan) plus Gemini Live function call traces.</p>
+        <div id="agentReasoningBox" class="agent-plan-card hidden"></div>
         <div id="toolTraceLog" class="scroll-box"></div>
       </div>
     </section>

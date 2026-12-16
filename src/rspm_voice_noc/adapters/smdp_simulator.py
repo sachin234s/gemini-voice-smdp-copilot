@@ -298,6 +298,88 @@ class SimulatorSmdpAdapter:
         self.add_log(entry)
         return entry
 
+    def inject_incident_scenario(self, scenario: str) -> dict[str, object]:
+        """Switch active simulator telemetry between realistic NOC outage scenarios."""
+        now = datetime.now(UTC)
+        norm = scenario.strip().lower()
+        if norm == "compound_curve_cert":
+            with self._lock:
+                self._conn.execute("DELETE FROM es_transaction_logs")
+                self._conn.commit()
+            self._log_cache.invalidate_all()
+            self._seed_if_empty()
+            return {
+                "scenario": "compound_curve_cert",
+                "title": "Maharashtra Vendor X ECC Curve + Expiring Cert Compound Fault",
+                "logs_seeded": 4,
+            }
+        if norm == "canary_nvm_regression":
+            with self._lock:
+                self._conn.execute("DELETE FROM es_transaction_logs")
+                rows = [
+                    (
+                        "es9_nvm_001",
+                        (now - timedelta(minutes=3)).isoformat(),
+                        "ES9+/eIM",
+                        SgpMode.SGP32_IOT.value,
+                        "Maharashtra",
+                        "Vendor X",
+                        "v4.2-IoT",
+                        "FAILED",
+                        "8.2.4",
+                        (
+                            "ERR_NVM_LOW: GetBoundProfilePackage rejected — target eUICC NVM "
+                            "free=18KB < required 34KB for MH_5G_HEAVY_V4; rollback recommended "
+                            "(EID=89049032001001234500000000000099)"
+                        ),
+                        "IMSI 404459900112233",
+                        "MH_5G_HEAVY_V4",
+                    ),
+                    (
+                        "es9_nvm_002",
+                        (now - timedelta(minutes=2)).isoformat(),
+                        "ES9+/eIM",
+                        SgpMode.SGP32_IOT.value,
+                        "Maharashtra",
+                        "Vendor X",
+                        "v4.2-IoT",
+                        "FAILED",
+                        "8.2.4",
+                        (
+                            "ERR_NVM_LOW: Canary rollout failed applet install on v4.2-IoT; "
+                            "IMSI=404459900112244 Ki=ffeeddccbbaa99887766554433221100"
+                        ),
+                        "MSISDN +919820776655",
+                        "MH_5G_HEAVY_V4",
+                    ),
+                    (
+                        "eim_mh_ok",
+                        (now - timedelta(minutes=5)).isoformat(),
+                        "eIM/IPA",
+                        SgpMode.SGP32_IOT.value,
+                        "Maharashtra",
+                        "Thales",
+                        "v5.0-LPWA",
+                        "SUCCESS",
+                        None,
+                        "Thales LPWA canary traffic unaffected (100% healthy)",
+                        "IMSI 404450000011122",
+                        "MH_THALES_5G",
+                    ),
+                ]
+                self._conn.executemany(
+                    "INSERT INTO es_transaction_logs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    rows,
+                )
+                self._conn.commit()
+            self._log_cache.invalidate_all()
+            return {
+                "scenario": "canary_nvm_regression",
+                "title": "Maharashtra Canary Applet NVM Memory Regression (Error 8.2.4)",
+                "logs_seeded": 3,
+            }
+        raise ValueError(f"Unknown telemetry scenario: {scenario!r}")
+
     def close(self) -> None:
         """Close underlying SQLite connection."""
         with self._lock:

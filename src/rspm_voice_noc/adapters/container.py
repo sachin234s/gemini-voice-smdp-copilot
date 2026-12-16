@@ -48,7 +48,7 @@ class AppContainer:
                 smdp_db,
                 cache_ttl_seconds=settings.log_cache_ttl_seconds,
             ),
-            tca=TcaTemplateEngine(),
+            tca=TcaTemplateEngine(db_path=smdp_db),
             crypto=LocalCryptoVaultAdapter(),
             audit=CertInHashChainAuditLogger(audit_db),
             redactor=RedactionGateway(hmac_secret=settings.audit_hmac_secret),
@@ -61,4 +61,5 @@ class AppContainer:
     def close(self) -> None:
         """Release underlying database resources."""
         self.smdp.close()
+        self.tca.close()
         self.audit.close()

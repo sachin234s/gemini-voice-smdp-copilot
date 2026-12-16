@@ -9,10 +9,10 @@ Built for **Build with Google Gemini (Hack2Skill)** using **Gemini 3.8 Live (`ge
 
 - **Code-Switched Native Audio (`16kHz` PCM -> `gemini-3.8-live` -> `24kHz` PCM):** Supports Hinglish and Kanglish (Kannada slang) with dedicated `24kHz` playback, native-to-`16kHz` mic resampling, **Echo Guard** (prevents laptop speaker feedback loops), and full-duplex barge-in on headphones.
 - **Interactive 4-Tab Telecom NOC Workbench:**
-  1. **Production Logs & RCA:** Filterable `ES2+` / `ES9+` / `eIM` table, root-cause diagnosis (`Error 8.1.1`), and 1-click remediation.
-  2. **TCA Sandbox & Tier-3 MFA Gate:** Template customizer, side-by-side diff table, out-of-band L2 MFA PIN approval, and **post-patch `ES9+` verification download** to mark incidents resolved.
+  1. **Production Logs & RCA:** Filterable `ES2+` / `ES9+` / `eIM` table, multi-scenario incident switcher (`Compound Curve + Cert Risk` vs `Canary NVM Regression`), root-cause diagnosis, and 1-click remediation.
+  2. **TCA Sandbox & Tier-3 MFA Gate:** SQLite-persisted template customizer, side-by-side diff table, out-of-band L2 MFA PIN approval, and **post-patch `ES9+` verification download** to mark incidents resolved.
   3. **HSM Certs & CERT-In Audit:** Actionable certificate rotation (`+180d`) and tamper-evident SHA-256 hash-chained audit table.
-  4. **AI Tool Trace:** Live Gemini tool call latencies and scrubbed payloads.
+  4. **AI Tool Trace & Autonomous Reasoning:** Visual **Think → Probe → Dry-Run Tournament → Plan** timeline (`Autonomous Plan →`) plus live Gemini tool call latencies and scrubbed payloads.
 - **Extensible Hexagonal Architecture:** Strict `Protocol` ports decouple the Voice Agent and Policy Engine from backend adapters (`SmdpProvisioningPort`, `TcaTemplatePort`, `CryptoVaultPort`, `AuditLogPort`). Runs out-of-the-box with stateful local simulators when no live SM-DP+ is available.
 - **Zero-PII Deterministic Redaction & 3-Tier HITL Safety:** Scrubs `IMSI`, `+91 MSISDN`, `ICCID`, `EID`, `Ki`, and `OPc` before Gemini sees telemetry, and binds Tier-3 HSM signing to an out-of-band MFA token + `diff_sha256`.
 - **Production Web Polish & Compliance UX:** Custom HTML `404.html`, dedicated `privacy.html` (Zero-Cookie DPDP Act 2023 notice) & `terms.html` pages, `robots.txt`, `sitemap.xml`, Open Graph + favicon assets, inline form validation & button loading states, incident confirmation cards, and a sticky mobile quick-action bar.
